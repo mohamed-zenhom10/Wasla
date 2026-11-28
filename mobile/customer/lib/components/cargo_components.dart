@@ -11,6 +11,7 @@ class CargoPageScaffold extends StatelessWidget {
     required this.buttonText,
     required this.onContinue,
     this.buttonEnabled = true,
+    this.isLoading = false,
     this.footer,
   });
 
@@ -20,6 +21,7 @@ class CargoPageScaffold extends StatelessWidget {
   final String buttonText;
   final VoidCallback? onContinue;
   final bool buttonEnabled;
+  final bool isLoading;
   final Widget? footer;
 
   @override
@@ -124,6 +126,7 @@ class CargoPageScaffold extends StatelessWidget {
                       text: buttonText,
                       onPressed: buttonEnabled ? onContinue : null,
                       borderRadius: 8,
+                      isLoading: isLoading,
                     ),
                   ],
                 ),

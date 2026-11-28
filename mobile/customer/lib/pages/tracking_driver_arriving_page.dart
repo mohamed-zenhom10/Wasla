@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:main/components/customer_tracking_map.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/models/shipment.dart';
-import 'package:main/pages/tracking_in_transit_page.dart';
+import 'package:main/pages/tracking_screen.dart';
 import 'package:main/routing/app_route.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
@@ -161,8 +161,7 @@ class _TrackingDriverArrivingPageState
                 variant: WaslaButtonVariant.primary,
                 onPressed: () => Navigator.of(context).push(
                   TAMaterialRoute<void>(
-                    builder: (_) =>
-                        TrackingInTransitPage(shipmentId: widget.shipmentId),
+                    builder: (_) => TrackingScreen(shipmentId: widget.shipmentId),
                   ),
                 ),
               ),

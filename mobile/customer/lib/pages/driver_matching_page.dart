@@ -6,7 +6,8 @@ import 'package:main/models/shipment.dart';
 import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/pages/no_driver_found_page.dart';
 import 'package:main/pages/shipment_details_page.dart';
-import 'package:main/pages/tracking_driver_arriving_page.dart';
+import 'package:main/pages/tracking_screen.dart';
+import 'package:main/routing/app_route.dart';
 import 'package:main/services/cargo_order_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
@@ -58,9 +59,8 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
       if (shipment.trip != null && !_openedNoDriverScreen) {
         _timer?.cancel();
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                TrackingDriverArrivingPage(shipmentId: widget.shipmentId),
+          TAMaterialRoute<void>(
+            builder: (_) => TrackingScreen(shipmentId: widget.shipmentId),
           ),
         );
         return;

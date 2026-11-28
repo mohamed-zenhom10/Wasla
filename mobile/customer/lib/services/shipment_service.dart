@@ -233,12 +233,14 @@ class ShipmentService {
         message: 'A shipment can have up to 10 photos.',
       );
     }
+    final uploadTimeout = const Duration(seconds: 60);
     return Shipment.fromResponse(
       await _request(
         method: 'PUT',
         endpoint: '/shipments/${shipment.id}/photos',
         bytes: bytes,
         contentType: contentType.toLowerCase(),
+        timeout: uploadTimeout,
       ),
     );
   }
@@ -382,6 +384,7 @@ class ShipmentService {
     String? contentType,
     Map<String, String>? query,
     bool authenticated = true,
+    Duration? timeout,
   }) async {
     try {
       return await AuthService.apiRequest(
@@ -392,6 +395,7 @@ class ShipmentService {
         contentType: contentType,
         query: query,
         authenticated: authenticated,
+        timeout: timeout,
       );
     } on AuthenticatedApiException catch (error) {
       throw ShipmentApiException(

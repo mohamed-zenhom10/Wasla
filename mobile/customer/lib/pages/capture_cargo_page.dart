@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as image;
 import 'package:image_picker/image_picker.dart';
 import 'package:main/components/cargo_components.dart';
 import 'package:main/models/shipment.dart';
@@ -9,6 +12,43 @@ import 'package:main/services/cargo_order_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
+
+const int _maxCargoPhotoBytes = 5 * 1024 * 1024;
+const int _maxCargoPhotoDimension = 1600;
+const int _cargoPhotoQuality = 85;
+
+List<int> _compressCargoPhotoBytesSync(List<int> input, String contentType) {
+  final decoded = image.decodeImage(Uint8List.fromList(input));
+  if (decoded == null) {
+    return Uint8List.fromList(input);
+  }
+  var resized = decoded;
+  final longestSide = decoded.width >= decoded.height ? decoded.width : decoded.height;
+  if (longestSide > _maxCargoPhotoDimension) {
+    final scale = _maxCargoPhotoDimension / longestSide;
+    resized = image.resize(
+      decoded,
+      width: (decoded.width * scale).round(),
+      height: (decoded.height * scale).round(),
+    );
+  }
+  final encoded = contentType == 'image/png'
+      ? image.encodePng(resized)
+      : contentType == 'image/jpeg'
+          ? image.encodeJpg(resized, quality: _cargoPhotoQuality)
+          : Uint8List.fromList(input);
+  return encoded;
+}
+
+Future<Uint8List> _compressCargoPhotoBytesAsync(
+  Uint8List bytes,
+  String contentType,
+) async {
+  final compressed = await Isolate.run<List<int>>(
+    () => _compressCargoPhotoBytesSync(bytes, contentType),
+  );
+  return Uint8List.fromList(compressed);
+}
 
 class CaptureCargoPage extends StatefulWidget {
   const CaptureCargoPage({super.key, required this.draft});
@@ -36,7 +76,12 @@ bool _isSubmitting = false;
       return;
     }
     try {
-      final file = await _picker.pickImage(source: ImageSource.camera);
+      final file = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: _cargoPhotoQuality,
+        maxWidth: _maxCargoPhotoDimension.toDouble(),
+        maxHeight: _maxCargoPhotoDimension.toDouble(),
+      );
       if (file == null || !mounted) return;
       final contentType = _contentType(file);
       if (contentType == null) {
@@ -47,12 +92,16 @@ bool _isSubmitting = false;
         return;
       }
       final bytes = await file.readAsBytes();
-      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      final compressedBytes = await _compressCargoPhotoBytesAsync(
+        Uint8List.fromList(bytes),
+        contentType,
+      );
+      if (compressedBytes.isEmpty || compressedBytes.length > _maxCargoPhotoBytes) {
         _showError('Each photo must be smaller than 5 MB.', field: 'photos');
         return;
       }
       final photo = CargoPhotoDraft(
-        bytes: bytes,
+        bytes: compressedBytes,
         contentType: contentType,
         fileName: file.name,
       );
@@ -218,7 +267,13 @@ final message = error.code == 'WALLET_NEGATIVE'
         : error.message;
 widget.draft.fieldErrors[error.field ?? 'shipment'] = message;
 _showError(message, field: error.field);
-} catch (error) {
+    } on TimeoutException catch (error) {
+      final timeoutSeconds = error.duration?.inSeconds ?? 30;
+      _showError(
+        'The shipment could not be saved. The request timed out after $timeoutSeconds seconds. Please retry.',
+        field: 'shipment',
+      );
+    } catch (error) {
       _showError('The shipment could not be saved. $error');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -334,6 +389,7 @@ _showError(message, field: error.field);
           ? 'Create draft and request quotes'
           : 'Upload photos and request quotes',
       buttonEnabled: !_isSubmitting,
+      isLoading: _isSubmitting,
       onContinue: _createAndRequestQuotes,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

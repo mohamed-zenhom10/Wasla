@@ -145,6 +145,7 @@ class AuthService {
     Map<String, String>? query,
     bool authenticated = true,
     bool allowRefresh = true,
+    Duration? timeout,
   }) async {
     if (!authenticated) {
       final response = await _performRequest(
@@ -154,6 +155,7 @@ class AuthService {
         bytes: bytes,
         contentType: contentType,
         query: query,
+        timeout: timeout,
       );
       final decoded = _decodeBody(response.body);
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -188,6 +190,7 @@ class AuthService {
       contentType: contentType,
       query: query,
       token: token,
+      timeout: timeout,
     );
     var decoded = _decodeBody(response.body);
 
@@ -211,6 +214,7 @@ class AuthService {
         contentType: contentType,
         query: query,
         token: token,
+        timeout: timeout,
       );
       decoded = _decodeBody(response.body);
     }
@@ -610,6 +614,7 @@ class AuthService {
     String? contentType,
     Map<String, String>? query,
     String? token,
+    Duration? timeout,
   }) async {
     final request = http.Request(method, apiUri(endpoint, query: query));
     request.headers['Accept'] = 'application/json';
@@ -629,10 +634,9 @@ class AuthService {
       request.headers['Content-Type'] = contentType;
     }
 
-    final streamed = await _httpClient
-        .send(request)
-        .timeout(const Duration(seconds: 30));
-    return http.Response.fromStream(streamed).timeout(const Duration(seconds: 30));
+    final requestTimeout = timeout ?? const Duration(seconds: 30);
+    final streamed = await _httpClient.send(request).timeout(requestTimeout);
+    return http.Response.fromStream(streamed).timeout(requestTimeout);
   }
 
   static Map<String, dynamic> _decodeBody(String body) {
