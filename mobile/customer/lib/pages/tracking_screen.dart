@@ -77,6 +77,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
         _timer?.cancel();
       }
       if (tripStatusChanged) {
+        _showTripStatusNotification();
         _handleDriverCancelled();
       }
     } on ShipmentApiException catch (error) {
@@ -85,6 +86,22 @@ class _TrackingScreenState extends State<TrackingScreen> {
     } finally {
       if (mounted && !silent) setState(() => _isLoading = false);
     }
+  }
+
+  void _showTripStatusNotification() {
+    final status = _tripStatus;
+    final message = switch (status) {
+      'searching_driver' => 'We are searching for a driver for your move.',
+      'driver_assigned' => 'A driver has been assigned to your move.',
+      'in_progress' => 'Your driver has started the move. We will keep you updated.',
+      'delivered' => 'Your move has been delivered. We hope you received your goods safely.',
+      'cancelled' => 'Your move has been cancelled.',
+      _ => 'Your trip status has been updated.',
+    };
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${TripStatusStyle.label(status)} — $message')),
+    );
   }
 
   void _handleDriverCancelled() {
@@ -279,16 +296,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
     String tripStatus,
   ) {
     final status = _shipmentStatus;
-    final title = switch (tripStatus) {
-      'assigned' => 'Driver assigned',
-      'heading_to_pickup' => 'Driver heading to pickup',
-      'arrived_at_pickup' => 'Driver arrived at pickup',
-      'loaded' => 'Cargo loaded',
-      'heading_to_dropoff' => 'Heading to drop-off',
-      'arrived_at_dropoff' => 'Arrived at drop-off',
-      'delivered' => 'Delivery completed',
-      _ => status == 'cancelled' ? 'Shipment cancelled' : 'Finding your driver',
-    };
+    final title = TripStatusStyle.label(tripStatus);
     final subtitle = switch (tripStatus) {
       'assigned' => 'Awaiting driver pickup.',
       'heading_to_pickup' => 'The driver is heading to the pickup location.',
@@ -304,7 +312,10 @@ class _TrackingScreenState extends State<TrackingScreen> {
         children: [
           Text(
             title,
-            style: AppTypography.headingSm,
+            style: AppTypography.headingSm.copyWith(
+              fontWeight: FontWeight.w700,
+              color: TripStatusStyle.color(tripStatus),
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
@@ -315,8 +326,11 @@ class _TrackingScreenState extends State<TrackingScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Shipment status: $status',
-            style: AppTypography.bodySm,
+            'Shipment status: ${TripStatusStyle.label(status)}',
+            style: AppTypography.bodySm.copyWith(
+              fontWeight: FontWeight.w700,
+              color: TripStatusStyle.color(status),
+            ),
             textAlign: TextAlign.center,
           ),
         ],
@@ -437,8 +451,11 @@ class _TrackingScreenState extends State<TrackingScreen> {
           Text('Progress', style: AppTypography.labelMd),
           const SizedBox(height: 8),
           Text(
-            'Trip status: $tripStatus',
-            style: AppTypography.bodySm,
+            'Trip status: ${TripStatusStyle.label(tripStatus)}',
+            style: AppTypography.bodySm.copyWith(
+              fontWeight: FontWeight.w700,
+              color: TripStatusStyle.color(tripStatus),
+            ),
           ),
           if (shipment?.pickup?.address != null)
             Text('Pickup: ${shipment!.pickup!.address}', style: AppTypography.bodySm),

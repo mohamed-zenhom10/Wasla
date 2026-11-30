@@ -271,7 +271,6 @@ void main() {
           'Saved locations',
           'No saved locations are available in your account.',
         ),
-        ('Payment methods', 'Payment Methods'),
         ('Notifications', 'No notifications yet'),
         ('Safety', 'Every move, protected'),
         ('Help Center', 'How can we help?'),
@@ -295,18 +294,6 @@ void main() {
             .widget<BottomNavigationBar>(find.byType(BottomNavigationBar))
             .currentIndex,
         1,
-      );
-
-      await tester.tap(find.text('Profile'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Wallet').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Available balance'), findsOneWidget);
-      expect(
-        tester
-            .widget<BottomNavigationBar>(find.byType(BottomNavigationBar))
-            .currentIndex,
-        3,
       );
       expect(tester.takeException(), isNull);
     },

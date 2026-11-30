@@ -136,6 +136,52 @@ class AppTypography {
   );
 }
 
+class TripStatusStyle {
+  TripStatusStyle._();
+
+  static const Map<String, String> labels = <String, String>{
+    'active': 'Active',
+    'draft': 'Draft',
+    'searching_driver': 'Searching driver',
+    'driver_assigned': 'Driver assigned',
+    'in_progress': 'In Progress',
+    'delivered': 'Delivered',
+    'cancelled': 'Cancelled',
+    'assigned': 'Driver Assigned',
+    'heading_to_pickup': 'Heading to Pickup',
+    'arrived_at_pickup': 'Arrived at Pickup',
+    'loaded': 'Cargo Loaded',
+    'heading_to_dropoff': 'Heading to Drop-off',
+    'arrived_at_dropoff': 'Arrived at Drop-off',
+  };
+
+  static const Map<String, Color> colors = <String, Color>{
+    'active': AppColors.darkGreen,
+    'draft': AppColors.gray,
+    'searching_driver': AppColors.accent,
+    'driver_assigned': AppColors.darkGreen,
+    'in_progress': AppColors.accent,
+    'delivered': AppColors.success,
+    'cancelled': AppColors.gray,
+    'assigned': AppColors.darkGreen,
+    'heading_to_pickup': AppColors.accent,
+    'arrived_at_pickup': AppColors.accent,
+    'loaded': AppColors.accent,
+    'heading_to_dropoff': AppColors.accent,
+    'arrived_at_dropoff': AppColors.accent,
+  };
+
+  static String label(String status) {
+    final normalized = status.trim().toLowerCase();
+    if (normalized.isEmpty) return 'Unknown';
+    return labels[normalized] ??
+        (normalized[0].toUpperCase() + normalized.substring(1));
+  }
+
+  static Color color(String status) =>
+      colors[status.trim().toLowerCase()] ?? AppColors.gray;
+}
+
 class AppTheme {
   static final lightTheme = ThemeData(
     useMaterial3: true,

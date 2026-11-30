@@ -113,10 +113,10 @@ class _YourActivityPageState extends State<YourActivityPage> {
                     style: AppTypography.bodyMd,
                     items: [
                       for (final status in _statuses)
-                        DropdownMenuItem(
-                          value: status,
-                          child: Text(_statusLabel(status)),
-                        ),
+                    DropdownMenuItem(
+                      value: status,
+                      child: Text(_statusLabel(status)),
+                    ),
                     ],
                     onChanged: widget.isPreview
                         ? null
@@ -188,13 +188,7 @@ class _YourActivityPageState extends State<YourActivityPage> {
     );
   }
 
-  static String _statusLabel(String status) => switch (status) {
-    'active' => 'Active',
-    'searching_driver' => 'Searching driver',
-    'driver_assigned' => 'Driver assigned',
-    'in_progress' => 'In progress',
-    _ => status[0].toUpperCase() + status.substring(1),
-  };
+  static String _statusLabel(String status) => TripStatusStyle.label(status);
 }
 
 class _ShipmentCard extends StatelessWidget {

@@ -667,7 +667,7 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
           const Positioned(
             top: 14,
             left: 14,
-            child: _MapBadge(icon: Icons.route, label: 'TomTom map'),
+            child: IgnorePointer(child: _MapBadge(icon: Icons.route, label: 'TomTom map')),
           ),
           Positioned(
             top: 14,
@@ -693,10 +693,12 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
             const Positioned(
               top: 60,
               left: 14,
-              child: _MapBadge(
-                icon: Icons.traffic,
-                label: 'Live traffic',
-                compact: true,
+              child: IgnorePointer(
+                child: _MapBadge(
+                  icon: Icons.traffic,
+                  label: 'Live traffic',
+                  compact: true,
+                ),
               ),
             ),
           if (_loadingRoute)

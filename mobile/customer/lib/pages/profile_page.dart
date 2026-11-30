@@ -150,9 +150,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 label: item.label,
                 isLoading: item.isLogout && _isLoggingOut,
                 onTap: () {
-                  if (item.tabIndex != null) {
-                    widget.onNavigateToTab?.call(item.tabIndex!);
-                  } else if (item.destination != null) {
+                  if (item.destination != null) {
                     _openSubpage(item.destination!, user: user);
                   } else if (item.isLogout) {
                     _logout();
@@ -380,17 +378,6 @@ const _profileMenu = <_ProfileMenuEntry>[
     destination: ProfileDestination.savedLocations,
   ),
   _ProfileMenuEntry(
-    Icons.credit_card_outlined,
-    'Payment methods',
-    destination: ProfileDestination.paymentMethods,
-  ),
-  _ProfileMenuEntry(
-    Icons.account_balance_wallet_outlined,
-    'Wallet',
-    tabIndex: 3,
-  ),
-  _ProfileMenuEntry(Icons.alt_route, 'Trips', tabIndex: 1),
-  _ProfileMenuEntry(
     Icons.notifications_none,
     'Notifications',
     destination: ProfileDestination.notifications,
@@ -428,13 +415,11 @@ class _ProfileMenuEntry {
     this.icon,
     this.label, {
     this.destination,
-    this.tabIndex,
     this.isLogout = false,
   });
 
   final IconData icon;
   final String label;
   final ProfileDestination? destination;
-  final int? tabIndex;
   final bool isLogout;
 }

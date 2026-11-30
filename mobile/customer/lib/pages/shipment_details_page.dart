@@ -212,7 +212,13 @@ Future<void> _withdrawPrice() async {
               children: [
                 if (_errorMessage != null) _messageState(_errorMessage!),
                 _section('Status', [
-                  Text(shipment.status, style: AppTypography.headingSm),
+                  Text(
+                    TripStatusStyle.label(shipment.status),
+                    style: AppTypography.headingSm.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: TripStatusStyle.color(shipment.status),
+                    ),
+                  ),
                   if (shipment.acceptedQuote != null)
                     Text(
                       'Price accepted · ${shipment.acceptedQuote!.customerAmount}',
@@ -303,24 +309,25 @@ Future<void> _withdrawPrice() async {
       if (!widget.readOnly &&
       shipment.status != 'cancelled' &&
       shipment.acceptedQuote != null) ...[
-                  if (shipment.status != 'searching_driver' &&
-                      shipment.status != 'driver_assigned' &&
-                      shipment.status != 'in_progress' &&
-                      shipment.status != 'delivered') ...[
-                    WaslaButton(
-                      text: 'Confirm shipment',
-                      variant: WaslaButtonVariant.primary,
-                      isLoading: _isLoading,
-                      onPressed: _isLoading ? null : _requestShipment,
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  WaslaButton(
-                    text: 'Withdraw accepted price',
-                    variant: WaslaButtonVariant.secondary,
-                    isLoading: _isLoading,
-                    onPressed: _isLoading ? null : _withdrawPrice,
-                  ),
+        if (shipment.status != 'searching_driver' &&
+            shipment.status != 'driver_assigned' &&
+            shipment.status != 'in_progress' &&
+            shipment.status != 'delivered') ...[
+          WaslaButton(
+            text: 'Confirm shipment',
+            variant: WaslaButtonVariant.primary,
+            isLoading: _isLoading,
+            onPressed: _isLoading ? null : _requestShipment,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (shipment.status != 'delivered' && shipment.status != 'in_progress')
+          WaslaButton(
+            text: 'Withdraw accepted price',
+            variant: WaslaButtonVariant.secondary,
+            isLoading: _isLoading,
+            onPressed: _isLoading ? null : _withdrawPrice,
+          ),
                 ] else if (!widget.readOnly &&
                     shipment.status != 'cancelled' &&
                     shipment.isEditable) ...[

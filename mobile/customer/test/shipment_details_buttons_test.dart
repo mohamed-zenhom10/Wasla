@@ -100,7 +100,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('cancelled'), findsWidgets);
+    expect(find.text('Cancelled'), findsWidgets);
     expect(find.text('Withdraw accepted price'), findsNothing);
     expect(find.text('Confirm shipment'), findsNothing);
     expect(find.text('Edit draft shipment'), findsNothing);
