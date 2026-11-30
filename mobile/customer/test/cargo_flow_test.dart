@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:main/models/shipment.dart';
-import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/pages/vehicle_small_page.dart';
 import 'package:main/screens/home_screen.dart';
 import 'package:main/services/auth_service.dart';
@@ -38,7 +37,13 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: HomeScreen(isPreview: true)),
     );
+    await tester.pumpAndSettle();
 
+    final pickupField = find.byType(TextField).at(0);
+    final dropoffField = find.byType(TextField).at(1);
+    tester.widget<TextField>(pickupField).controller!.text = 'Nasr City';
+    tester.widget<TextField>(dropoffField).controller!.text = 'Maadi';
+    await tester.pump();
     await tester.tap(find.text('Move something'));
     await tester.pumpAndSettle();
     expect(find.text('What are you moving?'), findsOneWidget);
@@ -151,7 +156,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('requesting quotes from shipment details opens quote selection', (
+  testWidgets('vehicle prices list shows available prices with recommended selection', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -200,18 +205,25 @@ void main() {
       }),
     );
 
-    await tester.pumpWidget(
-      const MaterialApp(home: ShipmentDetailsPage(shipmentId: '12')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Request new quotes'), findsOneWidget);
+    final draft = CargoOrderDraft()
+      ..catalog = const ShipmentCatalog(
+        categories: [],
+        vehicleTypes: [ShipmentVehicleType(id: '2', nameEn: 'Quarter Truck')],
+        minScheduleLeadMinutes: 30,
+      )
+      ..shipment = Shipment.fromJson({
+        'id': '12',
+        'status': 'draft',
+        'photos': [
+          {'id': 'photo1', 'url': 'https://temporary/photo'},
+        ],
+        'quotes': [_quoteJson()],
+      });
 
-    await tester.ensureVisible(find.text('Request new quotes'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Request new quotes'));
+    await tester.pumpWidget(MaterialApp(home: VehiclesSmallPage(draft: draft)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Available vehicle quotes'), findsOneWidget);
+    expect(find.text('Available vehicle prices'), findsOneWidget);
     expect(find.text('630.18'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

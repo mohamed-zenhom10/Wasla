@@ -458,6 +458,7 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
   bool _mapReady = false;
   bool _tileError = false;
   int _requestGeneration = 0;
+  bool _isExpanded = false;
 
   @override
   void initState() {
@@ -589,13 +590,16 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: widget.height,
+    height: _isExpanded ? MediaQuery.of(context).size.height : widget.height,
     child: ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Stack(
         children: [
           Positioned.fill(
-            child: FlutterMap(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _isExpanded = true),
+              child: FlutterMap(
               mapController: _mapController,
               options: MapOptions(
                 initialCenter:
@@ -657,6 +661,7 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
                   ),
                 MarkerLayer(markers: _markers),
               ],
+              ),
             ),
           ),
           const Positioned(
@@ -669,6 +674,21 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
             right: 14,
             child: _MapControl(tooltip: 'Center map', onPressed: _centerMap),
           ),
+          if (_isExpanded)
+            Positioned(
+              top: 14,
+              right: 14,
+              child: Material(
+                color: _night,
+                shape: const CircleBorder(),
+                elevation: 4,
+                child: IconButton(
+                  tooltip: 'Close map',
+                  onPressed: () => setState(() => _isExpanded = false),
+                  icon: const Icon(Icons.close, color: Colors.white),
+                ),
+              ),
+            ),
           if (_route != null)
             const Positioned(
               top: 60,

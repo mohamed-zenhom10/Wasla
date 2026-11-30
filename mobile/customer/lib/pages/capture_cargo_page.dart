@@ -18,26 +18,30 @@ const int _maxCargoPhotoDimension = 1600;
 const int _cargoPhotoQuality = 85;
 
 List<int> _compressCargoPhotoBytesSync(List<int> input, String contentType) {
-  final decoded = image.decodeImage(Uint8List.fromList(input));
-  if (decoded == null) {
+  try {
+    final decoded = image.decodeImage(Uint8List.fromList(input));
+    if (decoded == null) {
+      return Uint8List.fromList(input);
+    }
+    var resized = decoded;
+    final longestSide = decoded.width >= decoded.height ? decoded.width : decoded.height;
+    if (longestSide > _maxCargoPhotoDimension) {
+      final scale = _maxCargoPhotoDimension / longestSide;
+      resized = image.resize(
+        decoded,
+        width: (decoded.width * scale).round(),
+        height: (decoded.height * scale).round(),
+      );
+    }
+    final encoded = contentType == 'image/png'
+        ? image.encodePng(resized)
+        : contentType == 'image/jpeg'
+            ? image.encodeJpg(resized, quality: _cargoPhotoQuality)
+            : Uint8List.fromList(input);
+    return encoded;
+  } catch (_) {
     return Uint8List.fromList(input);
   }
-  var resized = decoded;
-  final longestSide = decoded.width >= decoded.height ? decoded.width : decoded.height;
-  if (longestSide > _maxCargoPhotoDimension) {
-    final scale = _maxCargoPhotoDimension / longestSide;
-    resized = image.resize(
-      decoded,
-      width: (decoded.width * scale).round(),
-      height: (decoded.height * scale).round(),
-    );
-  }
-  final encoded = contentType == 'image/png'
-      ? image.encodePng(resized)
-      : contentType == 'image/jpeg'
-          ? image.encodeJpg(resized, quality: _cargoPhotoQuality)
-          : Uint8List.fromList(input);
-  return encoded;
 }
 
 Future<Uint8List> _compressCargoPhotoBytesAsync(
@@ -70,14 +74,17 @@ bool _isSubmitting = false;
   int get _photoCount =>
       (widget.draft.shipment?.photos.length ?? 0) + widget.draft.photos.length;
 
-  Future<void> _capturePhoto({int? replaceIndex}) async {
+  Future<void> _capturePhoto({
+    int? replaceIndex,
+    ImageSource source = ImageSource.camera,
+  }) async {
     if (_photoCount >= 10 && replaceIndex == null) {
       _showError('A shipment can have up to 10 photos.', field: 'photos');
       return;
     }
     try {
       final file = await _picker.pickImage(
-        source: ImageSource.camera,
+        source: source,
         imageQuality: _cargoPhotoQuality,
         maxWidth: _maxCargoPhotoDimension.toDouble(),
         maxHeight: _maxCargoPhotoDimension.toDouble(),
@@ -116,10 +123,12 @@ bool _isSubmitting = false;
       });
     } on PlatformException catch (error) {
       final denied = error.code.toLowerCase().contains('permission');
+      final sourceLabel = source == ImageSource.camera ? 'camera' : 'gallery';
+      final actionLabel = source == ImageSource.camera ? 'take a cargo photo' : 'choose a cargo photo';
       _showError(
         denied
-            ? 'Camera permission was denied. Allow camera access in device settings to take a cargo photo.'
-            : 'The camera could not be opened. ${error.message ?? 'Try again.'}',
+            ? 'The $sourceLabel permission was denied. Allow $sourceLabel access in device settings to $actionLabel.'
+            : 'The $sourceLabel could not be opened. ${error.message}',
         field: 'photos',
       );
     } catch (error) {
@@ -386,8 +395,8 @@ _showError(message, field: error.field);
       buttonText: _isSubmitting
           ? 'Saving shipment...'
           : shipment == null
-          ? 'Create draft and request quotes'
-          : 'Upload photos and request quotes',
+          ? 'Create draft and request prices'
+          : 'Upload photos and request prices',
       buttonEnabled: !_isSubmitting,
       isLoading: _isSubmitting,
       onContinue: _createAndRequestQuotes,
@@ -400,9 +409,9 @@ _showError(message, field: error.field);
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
-            onPressed: _isSubmitting ? null : () => _capturePhoto(),
+            onPressed: _isSubmitting ? null : () => _capturePhoto(source: ImageSource.gallery),
             icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text('Open camera'),
+            label: const Text('Choose from Gallery'),
           ),
           const SizedBox(height: 12),
           if (widget.draft.photos.isEmpty && (shipment?.photos.isEmpty ?? true))
@@ -413,6 +422,11 @@ _showError(message, field: error.field);
             for (final photo in shipment?.photos ?? const <ShipmentPhoto>[])
               _uploadedPhotoCard(photo),
           ],
+          const SizedBox(height: 12),
+          const Text(
+            'You can upload up to 10 photos.',
+            style: TextStyle(color: AppColors.darkGreen, fontSize: 12),
+          ),
           if (_errorMessage != null) ...[
             const SizedBox(height: 16),
             Container(
@@ -464,21 +478,25 @@ _showError(message, field: error.field);
     );
   }
 
-  Widget _emptyPhotoState() => Container(
-    width: double.infinity,
-    height: 150,
-    decoration: BoxDecoration(
-      color: AppColors.light,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFFCDD1CE)),
-    ),
-    child: const Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.add_a_photo_outlined, size: 38, color: AppColors.darkGreen),
-        SizedBox(height: 8),
-        Text('No cargo photos captured'),
-      ],
+  Widget _emptyPhotoState() => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: _isSubmitting ? null : () => _capturePhoto(source: ImageSource.camera),
+    child: Container(
+      width: double.infinity,
+      height: 150,
+      decoration: BoxDecoration(
+        color: AppColors.light,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFCDD1CE)),
+      ),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.add_a_photo_outlined, size: 38, color: AppColors.darkGreen),
+          SizedBox(height: 8),
+          Text('No cargo photos captured'),
+        ],
+      ),
     ),
   );
 

@@ -133,6 +133,15 @@ class HomeScreenState extends State<HomeScreen> {
     _startOrder();
   }
 
+  bool _hasBookingData(CargoOrderDraft draft) {
+    final pickup = draft.pickupAddress.trim();
+    final destination = draft.dropoffAddress.trim();
+    return pickup.isNotEmpty ||
+        destination.isNotEmpty ||
+        draft.pickupLatitude != null ||
+        draft.dropoffLatitude != null;
+  }
+
   void _startOrder({bool useAiEstimate = false}) {
     final draft = CargoOrderDraft()
       ..pickup = _pickupController.text.trim()
@@ -155,7 +164,9 @@ class HomeScreenState extends State<HomeScreen> {
         return;
       }
     }
-    setState(() => _activeBookingDrafts = [draft]);
+    setState(
+      () => _activeBookingDrafts = _hasBookingData(draft) ? [draft] : <CargoOrderDraft>[],
+    );
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => CargoCategoryPage(draft: draft)),
     );

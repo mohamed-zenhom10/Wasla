@@ -29,6 +29,25 @@ String? _selectedQuoteId;
 
   Shipment? get _shipment => widget.draft.shipment;
 
+  @override
+  void initState() {
+    super.initState();
+    _autoSelectRecommended();
+  }
+
+  void _autoSelectRecommended() {
+    final shipment = _shipment;
+    if (shipment == null || shipment.acceptedQuote != null) return;
+    if (_selectedQuoteId != null) return;
+    for (final quote in shipment.quotes) {
+      if (quote.recommended) {
+        _selectedQuoteId = quote.id;
+        widget.draft.selectedQuote = quote;
+        return;
+      }
+    }
+  }
+
   String _vehicleName(String id) {
     final catalog = widget.draft.catalog;
     for (final vehicle
@@ -42,25 +61,6 @@ String? _selectedQuoteId;
     return 'Vehicle type $id';
   }
 
-  Future<void> _refreshQuotes() async {
-    final shipment = _shipment;
-    if (shipment == null || _isLoading) return;
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-      _errorCode = null;
-    });
-    try {
-      widget.draft.shipment = await _service.requestQuotes(shipment);
-      widget.draft.selectedQuote = null;
-      _selectedQuoteId = null;
-    } on ShipmentApiException catch (error) {
-      _showError(error.message, code: error.code);
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
   Future<void> _acceptSelectedQuote() async {
     final shipment = _shipment;
     if (shipment == null || _selectedQuoteId == null || _isLoading) return;
@@ -68,16 +68,28 @@ String? _selectedQuoteId;
     for (final quote in shipment.quotes) {
       if (quote.id == _selectedQuoteId) selected = quote;
     }
-if (selected == null) {
-_showError('Select an available quote.');
-return;
-}
-if (!await _walletService.hasUsableBalance()) {
-  _showError(
-    'Your wallet balance is negative. Top up your wallet before accepting this quote.',
-  );
-  return;
-}
+    if (selected == null) {
+      _showError('Select an available price.');
+      return;
+    }
+    if (!await _walletService.hasUsableBalance()) {
+      _showError(
+        'Your wallet balance is negative. Top up your wallet before accepting this price.',
+      );
+      return;
+    }
+    if (widget.draft.paymentMethod == 'wallet') {
+      final wallet = await _walletService.getWallet();
+      final balance =
+          double.tryParse(wallet.available) ?? double.tryParse(wallet.balance) ?? 0;
+      final fare = double.tryParse(selected.customerAmount) ?? 0;
+      if (balance < fare) {
+        _showError(
+          'The wallet balance is insufficient for this price. Top up your wallet or choose cash for the recipient to pay.',
+        );
+        return;
+      }
+    }
 setState(() {
 _isLoading = true;
 _errorMessage = null;
@@ -91,7 +103,7 @@ _errorCode = null;
       widget.draft.shipment = updated;
       if (updated.acceptedQuote == null) {
         _showError(
-          'The server response did not include an accepted quote. Refresh shipment details before continuing.',
+          'The server response did not include an accepted price. Refresh shipment details before continuing.',
         );
         return;
       }
@@ -177,6 +189,9 @@ code: error.code,
         ..pickupType = 'scheduled'
         ..scheduledAt = pickupAt;
       widget.draft.shipment = await _service.requestQuotes(updated);
+      widget.draft.selectedQuote = null;
+      _selectedQuoteId = null;
+      _autoSelectRecommended();
     } on ShipmentApiException catch (error) {
       _showError(error.message, code: error.code);
     } finally {
@@ -202,8 +217,8 @@ code: error.code,
                   const SizedBox(height: 16),
                   Text(
                     shipment?.acceptedQuote == null
-                        ? 'Available vehicle quotes'
-                        : 'Accepted vehicle quote',
+                        ? 'Available vehicle prices'
+                        : 'Accepted vehicle price',
                     style: AppTypography.headingSm,
                     textAlign: TextAlign.center,
                   ),
@@ -246,11 +261,6 @@ code: error.code,
                       onPressed: _selectedQuoteId == null || _isLoading
                           ? null
                           : _acceptSelectedQuote,
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: _isLoading ? null : _refreshQuotes,
-                      child: const Text('Request fresh quotes'),
                     ),
                     const SizedBox(height: 8),
                     WaslaButtonTwo(
@@ -309,7 +319,7 @@ code: error.code,
       borderRadius: BorderRadius.circular(12),
     ),
     child: Text(
-      'There are no current quotes. Request quotes again when the shipment is ready.',
+      'There are no current prices. Request prices again when the shipment is ready.',
       style: AppTypography.bodySm,
       textAlign: TextAlign.center,
     ),

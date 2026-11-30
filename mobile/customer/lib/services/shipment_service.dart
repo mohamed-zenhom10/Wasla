@@ -264,7 +264,7 @@ class ShipmentService {
       throw const ShipmentApiException(
         code: 'PHOTO_REQUIRED',
         field: 'photos',
-        message: 'Upload at least one cargo photo before requesting quotes.',
+        message: 'Upload at least one cargo photo before requesting prices.',
       );
     }
     return Shipment.fromResponse(
@@ -283,7 +283,7 @@ class ShipmentService {
     if (quote.isExpired) {
       throw const ShipmentApiException(
         code: 'QUOTE_EXPIRED',
-        message: 'This quote has expired. Request fresh quotes to continue.',
+        message: 'This price has expired. Request fresh prices to continue.',
       );
     }
     return Shipment.fromResponse(

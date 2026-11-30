@@ -256,8 +256,9 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
               },
             ),
             const SizedBox(height: 18),
-            DropdownButtonFormField<int>(
-              initialValue: widget.draft.helpersCount,
+            TextFormField(
+              initialValue: '${widget.draft.helpersCount}',
+              keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: 'Helpers',
                 filled: true,
@@ -267,15 +268,22 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
                   borderRadius: BorderRadius.circular(10),
                   borderSide: BorderSide.none,
                 ),
+                helperText: 'You can choose up to 10 helpers.',
               ),
               style: AppTypography.bodyMd,
-              items: [
-                for (var count = 0; count <= 20; count++)
-                  DropdownMenuItem(value: count, child: Text('$count')),
-              ],
-              onChanged: (value) => setState(() {
-                if (value != null) widget.draft.helpersCount = value;
-              }),
+              validator: (value) {
+                final text = (value ?? '').trim();
+                if (text.isEmpty) return null;
+                final count = int.tryParse(text);
+                if (count == null || count < 0 || count > 10) {
+                  return 'Helpers must be between 0 and 10';
+                }
+                return null;
+              },
+              onChanged: (value) {
+                final count = int.tryParse(value.trim());
+                widget.draft.helpersCount = count == null || count < 0 ? 0 : (count > 10 ? 10 : count);
+              },
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -294,22 +302,27 @@ DropdownButtonFormField<String>(
     DropdownMenuItem(value: 'wallet', child: Text('Wallet')),
     DropdownMenuItem(value: 'none', child: Text('No default')),
   ],
-  onChanged: (value) => setState(() {
-    widget.draft.paymentMethod = value == 'none' ? null : (value ?? 'cash');
-  }),
-),
-            DropdownButtonFormField<String>(
-              initialValue: widget.draft.farePaidBy,
-              decoration: const InputDecoration(labelText: 'Fare paid by'),
-              style: AppTypography.bodyMd,
-              items: const [
-                DropdownMenuItem(value: 'sender', child: Text('Sender')),
-                DropdownMenuItem(value: 'recipient', child: Text('Recipient')),
-              ],
               onChanged: (value) => setState(() {
-                if (value != null) widget.draft.farePaidBy = value;
+                widget.draft.paymentMethod = value == 'none' ? null : (value ?? 'cash');
+                if (value == 'wallet') {
+                  widget.draft.farePaidBy = 'sender';
+                }
               }),
             ),
+            if (widget.draft.paymentMethod != 'wallet') ...[
+              DropdownButtonFormField<String>(
+                initialValue: widget.draft.farePaidBy,
+                decoration: const InputDecoration(labelText: 'Fare paid by'),
+                style: AppTypography.bodyMd,
+                items: const [
+                  DropdownMenuItem(value: 'sender', child: Text('Sender')),
+                  DropdownMenuItem(value: 'recipient', child: Text('Recipient')),
+                ],
+                onChanged: (value) => setState(() {
+                  if (value != null) widget.draft.farePaidBy = value;
+                }),
+              ),
+            ],
             if (widget.draft.farePaidBy == 'recipient') ...[
               const SizedBox(height: 12),
               CargoTextField(

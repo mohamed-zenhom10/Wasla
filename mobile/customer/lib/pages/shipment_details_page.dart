@@ -5,7 +5,6 @@ import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/screens/home_screen.dart';
 import 'package:main/pages/review_tags_page.dart';
-import 'package:main/pages/vehicle_small_page.dart';
 import 'package:main/services/cargo_order_service.dart';
 import 'package:main/services/language_service.dart';
 import 'package:main/services/shipment_service.dart';
@@ -114,7 +113,7 @@ Future<void> _withdrawPrice() async {
       builder: (context) => AlertDialog(
         title: const Text('Withdraw accepted price?'),
         content: const Text(
-          'This cancels the accepted price. The shipment will become editable and require new quotes.',
+          'This cancels the accepted price. The shipment will become editable and require new prices.',
         ),
         actions: [
           TextButton(
@@ -330,72 +329,10 @@ Future<void> _withdrawPrice() async {
                     variant: WaslaButtonVariant.primary,
                     onPressed: _isLoading ? null : () => _editDraft(shipment),
                   ),
-                  const SizedBox(height: 8),
-                  WaslaButton(
-                    text: 'Request new quotes',
-                    variant: WaslaButtonVariant.secondary,
-                    isLoading: _isLoading,
-                    onPressed: _isLoading ? null : _requestQuotes,
-                  ),
                 ],
               ],
             ),
     );
-  }
-
-  Future<void> _requestQuotes() async {
-    final shipment = _shipment;
-    if (shipment == null || _isLoading) return;
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-    try {
-      final catalog = await _service.getCatalog();
-      final updatedShipment = await _service.requestQuotes(shipment);
-      _shipment = updatedShipment;
-      final category = catalog.activeCategories
-          .where((item) => item.id == updatedShipment.cargoCategoryId)
-          .firstOrNull;
-      final draft = CargoOrderDraft()
-        ..catalog = catalog
-        ..shipment = updatedShipment
-        ..categoryId = updatedShipment.cargoCategoryId
-        ..category = category == null ? '' : LanguageService.displayName(category.nameAr, category.nameEn)
-        ..sizeOptionId = updatedShipment.sizeOptionId
-        ..description = updatedShipment.cargoDescription ?? ''
-        ..itemCount = updatedShipment.itemCount ?? 1
-        ..isFragile = updatedShipment.isFragile ?? false
-        ..weightKg = updatedShipment.weightKg
-        ..helpersCount = updatedShipment.helpersCount ?? 0
-        ..requestedVehicleTypeId = updatedShipment.requestedVehicleTypeId
-        ..pickup = updatedShipment.pickup?.address ?? ''
-        ..pickupLatitude = updatedShipment.pickup?.latitude
-        ..pickupLongitude = updatedShipment.pickup?.longitude
-        ..pickupNotes = updatedShipment.pickup?.notes ?? ''
-        ..destination = updatedShipment.dropoff?.address ?? ''
-        ..dropoffLatitude = updatedShipment.dropoff?.latitude
-        ..dropoffLongitude = updatedShipment.dropoff?.longitude
-        ..dropoffNotes = updatedShipment.dropoff?.notes ?? ''
-        ..pickupType = updatedShipment.pickupType ?? 'now'
-        ..scheduledAt = updatedShipment.pickupAt
-        ..paymentMethod = updatedShipment.paymentMethod ?? 'cash'
-        ..farePaidBy = updatedShipment.farePaidBy ?? 'sender'
-        ..recipientName = updatedShipment.recipientName ?? ''
-        ..recipientPhone = updatedShipment.recipientPhone ?? '';
-      if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => VehiclesSmallPage(draft: draft),
-        ),
-      );
-    } on ShipmentApiException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
-    } catch (error) {
-      if (mounted) setState(() => _errorMessage = 'The quotes could not be requested. ${error.toString()}');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
   }
 
   void _openPhoto(ShipmentPhoto photo) {

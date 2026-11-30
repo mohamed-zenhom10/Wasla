@@ -3,7 +3,6 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:main/components/cargo_components.dart';
 import 'package:main/pages/cargo_details_page.dart';
 import 'package:main/pages/location_picker_page.dart';
-import 'package:main/pages/multi_stop_route_page.dart';
 import 'package:main/services/cargo_order_service.dart';
 import 'package:main/theme/app_theme.dart';
 
@@ -67,18 +66,6 @@ class _DropOffLocationPageState extends State<DropOffLocationPage> {
     );
   }
 
-  void _addStop() {
-    if (!_formKey.currentState!.validate()) return;
-    widget.draft
-      ..pickupAddress = _pickupController.text.trim()
-      ..dropoffAddress = _destinationController.text.trim();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MultiStopRoutePage(draft: widget.draft),
-      ),
-    );
-  }
-
   String? _validateLocation(String? value) =>
       (value ?? '').trim().isEmpty ? 'Enter a location' : null;
 
@@ -89,12 +76,6 @@ class _DropOffLocationPageState extends State<DropOffLocationPage> {
       step: 2,
       buttonText: 'Continue',
       onContinue: _continue,
-      footer: TextButton.icon(
-        onPressed: _addStop,
-        icon: const Icon(Icons.add_circle_outline, size: 18),
-        label: const Text('Add another stop'),
-        style: TextButton.styleFrom(foregroundColor: AppColors.darkGreen),
-      ),
       child: Form(
         key: _formKey,
         child: Column(
