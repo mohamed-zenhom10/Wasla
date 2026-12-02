@@ -5,6 +5,7 @@ import 'package:main/components/customer_tracking_map.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/pages/cargo_category_page.dart';
+import 'package:main/pages/capture_cargo_page.dart';
 import 'package:main/pages/location_picker_page.dart';
 import 'package:main/pages/messages_page.dart';
 import 'package:main/pages/profile_page.dart';
@@ -158,17 +159,25 @@ class HomeScreenState extends State<HomeScreen> {
       if (balance < 0) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Top up your wallet before requesting a shipment.')),
+            const SnackBar(
+              content: Text('Top up your wallet before requesting a shipment.'),
+            ),
           );
         }
         return;
       }
     }
     setState(
-      () => _activeBookingDrafts = _hasBookingData(draft) ? [draft] : <CargoOrderDraft>[],
+      () => _activeBookingDrafts = _hasBookingData(draft)
+          ? [draft]
+          : <CargoOrderDraft>[],
     );
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => CargoCategoryPage(draft: draft)),
+      MaterialPageRoute<void>(
+        builder: (_) => useAiEstimate
+            ? CaptureCargoPage(draft: draft)
+            : CargoCategoryPage(draft: draft),
+      ),
     );
   }
 
@@ -339,8 +348,12 @@ class HomeScreenState extends State<HomeScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: AppColors.white,
-                                borderRadius: BorderRadius.circular(AppRadius.full),
-                                border: Border.all(color: AppColors.borderLight),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.full,
+                                ),
+                                border: Border.all(
+                                  color: AppColors.borderLight,
+                                ),
                               ),
                               child: Text(
                                 draft.shipment?.status ?? 'draft',

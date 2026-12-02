@@ -1,6 +1,6 @@
 # Wasla API
 
-Backend for Wasla, built with Node.js, Express and PostgreSQL. The database files are in `database/` and the endpoints are in `API.md`.
+Backend for Wasla, built with Node.js, Express and PostgreSQL. The database files are in `database/`, endpoint documentation is in `API.md`, and the consolidated method/path catalog is in `api.json`.
 
 ## Requirements
 
@@ -25,6 +25,7 @@ Then copy `.env.example` to `.env` and fill it:
 - `CLOUDINARY_URL`: the "API environment variable" from the Cloudinary dashboard. Driver photos are saved there. If it is empty, photos are saved in the `uploads` folder (only for running on your computer).
 - `SMTP_*` and `MAIL_FROM`: the email account that sends the codes. If `SMTP_HOST` is empty, codes are printed in the terminal instead.
 - `BREVO_API_KEY`: sends the codes with Brevo instead of SMTP (Render's free plan blocks SMTP). `MAIL_FROM` must be a sender verified on Brevo.
+- `GEMINI_API_KEY`: enables authenticated cargo-photo estimates in `POST /api/ai/cargo/analyze`. Keep this secret on the backend; the mobile app never receives it. `GEMINI_MODEL` optionally selects the Gemini model (defaults to `gemini-3.5-flash-lite`).
 - `DB_SSL=true` for a hosted database like Neon, and `TRUST_PROXY=true` when the API runs behind a host like Render.
 - `CLIENT_IP_HEADER=cf-connecting-ip` on Render, so the login and signup limits see the real address of each device.
 

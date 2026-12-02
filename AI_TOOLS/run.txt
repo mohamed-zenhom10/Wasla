@@ -1,1 +1,17 @@
-flutter run -d edge --web-port 5173 --dart-define=NATIONAL_ID_OCR_API_KEY=K8590905089582588957
+Create mobile\customer\lib\gemini-key.json using this shape, and replace the
+empty value with a newly rotated Gemini key:
+
+{"GEMINI_API_KEY": ""}
+
+Run the customer app from mobile\customer:
+
+flutter run -d edge --web-port 5173 --dart-define-from-file=tomtom-key.json --dart-define-from-file=lib/gemini-key.json
+
+Build a personal Android APK from the same directory:
+
+flutter build apk --release --dart-define-from-file=tomtom-key.json --dart-define-from-file=lib/gemini-key.json
+
+The Gemini key is compiled into the app and can be extracted from the APK.
+This is suitable only for a personal, non-public build with a restricted key.
+When included, the app sends images directly to Gemini instead of the backend.
+For production, deploy the backend route and configure GEMINI_API_KEY there.

@@ -76,6 +76,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'estimate my cargo opens photo analysis before category selection',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      AuthService.replaceHttpClientForTesting(
+        MockClient((_) async => _response(_catalogResponse())),
+      );
+      await tester.pumpWidget(
+        const MaterialApp(home: HomeScreen(isPreview: true)),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Estimate my cargo'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Estimate my cargo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Estimate your cargo'), findsOneWidget);
+      expect(find.text('Choose from Gallery'), findsOneWidget);
+      expect(find.text('Analyze cargo photo'), findsOneWidget);
+      expect(find.text('What are you moving?'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('quote selection is not accepted until explicit confirmation', (
     tester,
   ) async {
@@ -156,77 +184,96 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('vehicle prices list shows available prices with recommended selection', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    AuthService.replaceHttpClientForTesting(
-      MockClient((request) async {
-        if (request.method == 'GET' &&
-            request.url.path == '/api/shipments/12') {
-          return _response({
-            'shipment': {
-              'id': '12',
-              'status': 'draft',
-              'cargoCategoryId': '1',
-              'cargoDescription': 'Sofa',
-              'photos': [
-                {'id': 'photo1', 'url': 'https://temporary/photo'},
-              ],
-              'pickup': {
-                'address': 'Nasr City',
-                'lat': 30.0444,
-                'lng': 31.2357,
+  testWidgets(
+    'vehicle prices select the AI suggestion and allow another selection',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          if (request.method == 'GET' &&
+              request.url.path == '/api/shipments/12') {
+            return _response({
+              'shipment': {
+                'id': '12',
+                'status': 'draft',
+                'cargoCategoryId': '1',
+                'cargoDescription': 'Sofa',
+                'photos': [
+                  {'id': 'photo1', 'url': 'https://temporary/photo'},
+                ],
+                'pickup': {
+                  'address': 'Nasr City',
+                  'lat': 30.0444,
+                  'lng': 31.2357,
+                },
+                'dropoff': {'address': 'Maadi', 'lat': 30.0131, 'lng': 31.2089},
               },
-              'dropoff': {'address': 'Maadi', 'lat': 30.0131, 'lng': 31.2089},
-            },
-          });
-        }
-        if (request.method == 'GET' && request.url.path == '/api/catalog') {
-          return _response(_catalogResponse());
-        }
-        if (request.method == 'POST' &&
-            request.url.path == '/api/shipments/12/quotes') {
-          return _response({
-            'shipment': {
-              'id': '12',
-              'status': 'draft',
-              'cargoCategoryId': '1',
-              'cargoDescription': 'Sofa',
-              'photos': [
-                {'id': 'photo1', 'url': 'https://temporary/photo'},
-              ],
-              'quotes': [_quoteJson()],
-            },
-          });
-        }
-        fail('Unexpected API request: ${request.method} ${request.url}');
-      }),
-    );
+            });
+          }
+          if (request.method == 'GET' && request.url.path == '/api/catalog') {
+            return _response(_catalogResponse());
+          }
+          if (request.method == 'POST' &&
+              request.url.path == '/api/shipments/12/quotes') {
+            return _response({
+              'shipment': {
+                'id': '12',
+                'status': 'draft',
+                'cargoCategoryId': '1',
+                'cargoDescription': 'Sofa',
+                'photos': [
+                  {'id': 'photo1', 'url': 'https://temporary/photo'},
+                ],
+                'quotes': [_quoteJson()],
+              },
+            });
+          }
+          fail('Unexpected API request: ${request.method} ${request.url}');
+        }),
+      );
 
-    final draft = CargoOrderDraft()
-      ..catalog = const ShipmentCatalog(
-        categories: [],
-        vehicleTypes: [ShipmentVehicleType(id: '2', nameEn: 'Quarter Truck')],
-        minScheduleLeadMinutes: 30,
-      )
-      ..shipment = Shipment.fromJson({
-        'id': '12',
-        'status': 'draft',
-        'photos': [
-          {'id': 'photo1', 'url': 'https://temporary/photo'},
-        ],
-        'quotes': [_quoteJson()],
-      });
+      final draft = CargoOrderDraft()
+        ..catalog = const ShipmentCatalog(
+          categories: [],
+          vehicleTypes: [
+            ShipmentVehicleType(
+              id: '2',
+              nameEn: 'Quarter Truck',
+              code: 'quarter_truck',
+            ),
+            ShipmentVehicleType(id: '3', nameEn: 'Jumbo Truck', code: 'jumbo'),
+          ],
+          minScheduleLeadMinutes: 30,
+        )
+        ..aiRecommendedVehicleTypeCode = 'jumbo'
+        ..shipment = Shipment.fromJson({
+          'id': '12',
+          'status': 'draft',
+          'photos': [
+            {'id': 'photo1', 'url': 'https://temporary/photo'},
+          ],
+          'quotes': [
+            _quoteJson(),
+            _quoteJson(id: '31', vehicleTypeId: '3', recommended: false),
+          ],
+        });
 
-    await tester.pumpWidget(MaterialApp(home: VehiclesSmallPage(draft: draft)));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(home: VehiclesSmallPage(draft: draft)),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Available vehicle prices'), findsOneWidget);
-    expect(find.text('630.18'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('Available vehicle prices'), findsOneWidget);
+      expect(find.text('630.18'), findsNWidgets(2));
+      expect(find.text('AI suggested'), findsOneWidget);
+      expect(draft.selectedQuote?.id, '31');
+      await tester.tap(find.text('Quarter Truck'));
+      await tester.pump();
+      expect(draft.selectedQuote?.id, '30');
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Map<String, dynamic> _catalogResponse() => {
@@ -246,11 +293,15 @@ Map<String, dynamic> _catalogResponse() => {
   'settings': {'minScheduleLeadMinutes': 30},
 };
 
-Map<String, dynamic> _quoteJson() => {
-  'id': '30',
-  'vehicleTypeId': '2',
+Map<String, dynamic> _quoteJson({
+  String id = '30',
+  String vehicleTypeId = '2',
+  bool recommended = true,
+}) => {
+  'id': id,
+  'vehicleTypeId': vehicleTypeId,
   'status': 'offered',
-  'recommended': true,
+  'recommended': recommended,
   'customerAmount': '630.18',
   'helpersCount': 1,
   'helpersAmount': '50.00',

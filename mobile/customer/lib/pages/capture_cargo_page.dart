@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as image;
@@ -7,8 +9,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:main/components/cargo_components.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/pages/ai_estimating_page.dart';
+import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/pages/vehicle_small_page.dart';
+import 'package:main/services/auth_service.dart';
 import 'package:main/services/cargo_order_service.dart';
+import 'package:main/services/cargo_image_analysis_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
@@ -16,6 +21,7 @@ import 'package:main/theme/app_theme.dart';
 const int _maxCargoPhotoBytes = 5 * 1024 * 1024;
 const int _maxCargoPhotoDimension = 1600;
 const int _cargoPhotoQuality = 85;
+const String _bundledGeminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 
 List<int> _compressCargoPhotoBytesSync(List<int> input, String contentType) {
   try {
@@ -24,7 +30,9 @@ List<int> _compressCargoPhotoBytesSync(List<int> input, String contentType) {
       return Uint8List.fromList(input);
     }
     var resized = decoded;
-    final longestSide = decoded.width >= decoded.height ? decoded.width : decoded.height;
+    final longestSide = decoded.width >= decoded.height
+        ? decoded.width
+        : decoded.height;
     if (longestSide > _maxCargoPhotoDimension) {
       final scale = _maxCargoPhotoDimension / longestSide;
       resized = image.resize(
@@ -36,8 +44,8 @@ List<int> _compressCargoPhotoBytesSync(List<int> input, String contentType) {
     final encoded = contentType == 'image/png'
         ? image.encodePng(resized)
         : contentType == 'image/jpeg'
-            ? image.encodeJpg(resized, quality: _cargoPhotoQuality)
-            : Uint8List.fromList(input);
+        ? image.encodeJpg(resized, quality: _cargoPhotoQuality)
+        : Uint8List.fromList(input);
     return encoded;
   } catch (_) {
     return Uint8List.fromList(input);
@@ -48,6 +56,9 @@ Future<Uint8List> _compressCargoPhotoBytesAsync(
   Uint8List bytes,
   String contentType,
 ) async {
+  if (kIsWeb) {
+    return Uint8List.fromList(_compressCargoPhotoBytesSync(bytes, contentType));
+  }
   final compressed = await Isolate.run<List<int>>(
     () => _compressCargoPhotoBytesSync(bytes, contentType),
   );
@@ -64,15 +75,70 @@ class CaptureCargoPage extends StatefulWidget {
 }
 
 class _CaptureCargoPageState extends State<CaptureCargoPage> {
-final _picker = ImagePicker();
-final _service = ShipmentService();
-final _walletService = WalletService();
-bool _isSubmitting = false;
+  final _picker = ImagePicker();
+  final _service = ShipmentService();
+  final _walletService = WalletService();
+  bool _isSubmitting = false;
+  bool _isAnalyzing = false;
   String? _errorMessage;
   String? _errorField;
 
   int get _photoCount =>
       (widget.draft.shipment?.photos.length ?? 0) + widget.draft.photos.length;
+
+  bool get _isAiPreflight =>
+      widget.draft.useAiEstimate && widget.draft.categoryId == null;
+
+  Future<void> _analyzeCargoPhoto() async {
+    if (_isAnalyzing ||
+        widget.draft.photos.isEmpty ||
+        widget.draft.aiProducts.isNotEmpty) {
+      return;
+    }
+    setState(() {
+      _isAnalyzing = true;
+      _errorMessage = null;
+      _errorField = null;
+    });
+    try {
+      final photo = widget.draft.photos.first;
+      final service = CargoImageAnalysisService();
+      late final CargoAiAnalysis analysis;
+      final configuredKey = _bundledGeminiApiKey.trim();
+      if (configuredKey.isNotEmpty) {
+        analysis = await service.analyze(
+          imageBytes: photo.bytes,
+          contentType: photo.contentType,
+          geminiApiKey: configuredKey,
+        );
+      } else {
+        try {
+          analysis = await service.analyze(
+            imageBytes: photo.bytes,
+            contentType: photo.contentType,
+          );
+        } on AuthenticatedApiException catch (error) {
+          if (!_canUseLocalGeminiFallback(error)) rethrow;
+          throw StateError(
+            'Gemini key is missing from this build. Add GEMINI_API_KEY to '
+            'lib/gemini-key.json and run with '
+            '--dart-define-from-file=lib/gemini-key.json.',
+          );
+        }
+      }
+      if (!mounted) return;
+      widget.draft.applyAiAnalysis(analysis);
+      setState(() {});
+    } catch (error) {
+      _showError('Cargo image analysis failed. $error', field: 'photos');
+    } finally {
+      if (mounted) setState(() => _isAnalyzing = false);
+    }
+  }
+
+  bool _canUseLocalGeminiFallback(AuthenticatedApiException error) =>
+      (error.statusCode == 404 && error.code == 'NOT_FOUND') ||
+      error.code == 'AI_NOT_CONFIGURED';
 
   Future<void> _capturePhoto({
     int? replaceIndex,
@@ -90,7 +156,8 @@ bool _isSubmitting = false;
         maxHeight: _maxCargoPhotoDimension.toDouble(),
       );
       if (file == null || !mounted) return;
-      final contentType = _contentType(file);
+      final bytes = await file.readAsBytes();
+      final contentType = _contentType(file, bytes);
       if (contentType == null) {
         _showError(
           'This image format is not supported. Use JPEG, PNG, or WebP.',
@@ -98,12 +165,12 @@ bool _isSubmitting = false;
         );
         return;
       }
-      final bytes = await file.readAsBytes();
       final compressedBytes = await _compressCargoPhotoBytesAsync(
         Uint8List.fromList(bytes),
         contentType,
       );
-      if (compressedBytes.isEmpty || compressedBytes.length > _maxCargoPhotoBytes) {
+      if (compressedBytes.isEmpty ||
+          compressedBytes.length > _maxCargoPhotoBytes) {
         _showError('Each photo must be smaller than 5 MB.', field: 'photos');
         return;
       }
@@ -116,15 +183,23 @@ bool _isSubmitting = false;
         if (replaceIndex == null) {
           widget.draft.photos.add(photo);
         } else {
+          if (replaceIndex == 0) widget.draft.clearAiEstimate();
           widget.draft.photos[replaceIndex] = photo;
         }
         _errorMessage = null;
         _errorField = null;
       });
+      if (_isAiPreflight &&
+          (replaceIndex == 0 ||
+              (replaceIndex == null && widget.draft.photos.length == 1))) {
+        await _analyzeCargoPhoto();
+      }
     } on PlatformException catch (error) {
       final denied = error.code.toLowerCase().contains('permission');
       final sourceLabel = source == ImageSource.camera ? 'camera' : 'gallery';
-      final actionLabel = source == ImageSource.camera ? 'take a cargo photo' : 'choose a cargo photo';
+      final actionLabel = source == ImageSource.camera
+          ? 'take a cargo photo'
+          : 'choose a cargo photo';
       _showError(
         denied
             ? 'The $sourceLabel permission was denied. Allow $sourceLabel access in device settings to $actionLabel.'
@@ -136,8 +211,9 @@ bool _isSubmitting = false;
     }
   }
 
-  String? _contentType(XFile file) {
+  String? _contentType(XFile file, Uint8List bytes) {
     final mime = file.mimeType?.toLowerCase();
+    if (mime == 'image/jpg') return 'image/jpeg';
     if (const {'image/jpeg', 'image/png', 'image/webp'}.contains(mime)) {
       return mime;
     }
@@ -145,6 +221,34 @@ bool _isSubmitting = false;
     if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
     if (name.endsWith('.png')) return 'image/png';
     if (name.endsWith('.webp')) return 'image/webp';
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff) {
+      return 'image/jpeg';
+    }
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4e &&
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0d &&
+        bytes[5] == 0x0a &&
+        bytes[6] == 0x1a &&
+        bytes[7] == 0x0a) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
     return null;
   }
 
@@ -157,22 +261,22 @@ bool _isSubmitting = false;
       );
       return;
     }
-if (widget.draft.photos.isEmpty &&
-(widget.draft.shipment?.photos.isEmpty ?? true)) {
-_showError(
-'Capture at least one cargo photo to continue.',
-field: 'photos',
-);
-return;
-}
-if (!await _walletService.hasUsableBalance()) {
-  _showError(
-    'Your wallet balance is negative. Top up your wallet before requesting a shipment.',
-    field: 'paymentMethod',
-  );
-  return;
-}
-setState(() {
+    if (widget.draft.photos.isEmpty &&
+        (widget.draft.shipment?.photos.isEmpty ?? true)) {
+      _showError(
+        'Capture at least one cargo photo to continue.',
+        field: 'photos',
+      );
+      return;
+    }
+    if (!await _walletService.hasUsableBalance()) {
+      _showError(
+        'Your wallet balance is negative. Top up your wallet before requesting a shipment.',
+        field: 'paymentMethod',
+      );
+      return;
+    }
+    setState(() {
       _isSubmitting = true;
       _errorMessage = null;
       _errorField = null;
@@ -208,7 +312,7 @@ setState(() {
           catalog: catalog,
           cargoCategoryId: categoryId,
           sizeOptionId: widget.draft.sizeOptionId,
-          cargoDescription: widget.draft.description,
+          cargoDescription: widget.draft.descriptionForShipment,
           itemCount: widget.draft.itemCount,
           isFragile: widget.draft.isFragile,
           weightKg: widget.draft.weightKg,
@@ -257,25 +361,25 @@ setState(() {
         if (mounted) setState(() {});
       }
 
-shipment = await _service.requestQuotes(shipment);
-widget.draft.shipment = shipment;
-if (widget.draft.paymentMethod == 'wallet') {
-await _walletService.getWallet();
-}
-if (!mounted) return;
+      shipment = await _service.requestQuotes(shipment);
+      widget.draft.shipment = shipment;
+      if (widget.draft.paymentMethod == 'wallet') {
+        await _walletService.getWallet();
+      }
+      if (!mounted) return;
       final nextPage = widget.draft.useAiEstimate
           ? AiEstimatingPage(draft: widget.draft)
           : VehiclesSmallPage(draft: widget.draft);
       Navigator.of(context)
           .push(MaterialPageRoute<void>(builder: (_) => nextPage));
-} on ShipmentApiException catch (error) {
-final message = error.code == 'WALLET_NEGATIVE'
-    ? 'Your wallet balance is negative. Top up your wallet before requesting a shipment.'
-    : error.code == 'WALLET_TOO_LOW'
-        ? 'The wallet balance is too low for this shipment. Top up your wallet or choose cash for the recipient to pay.'
-        : error.message;
-widget.draft.fieldErrors[error.field ?? 'shipment'] = message;
-_showError(message, field: error.field);
+    } on ShipmentApiException catch (error) {
+      final message = error.code == 'WALLET_NEGATIVE'
+          ? 'Your wallet balance is negative. Top up your wallet before requesting a shipment.'
+          : error.code == 'WALLET_TOO_LOW'
+          ? 'The wallet balance is too low for this shipment. Top up your wallet or choose cash for the recipient to pay.'
+          : error.message;
+      widget.draft.fieldErrors[error.field ?? 'shipment'] = message;
+      _showError(message, field: error.field);
     } on TimeoutException catch (error) {
       final timeoutSeconds = error.duration?.inSeconds ?? 30;
       _showError(
@@ -289,6 +393,18 @@ _showError(message, field: error.field);
     }
   }
 
+  void _continueWithAiEstimate() {
+    if (widget.draft.aiProducts.isEmpty) {
+      _showError('Analyze a cargo photo before continuing.', field: 'photos');
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CargoCategoryPage(draft: widget.draft),
+      ),
+    );
+  }
+
   Map<String, dynamic> _draftChanges(Shipment shipment) {
     final draft = widget.draft;
     final changes = <String, dynamic>{};
@@ -298,8 +414,8 @@ _showError(message, field: error.field);
     if (draft.sizeOptionId != shipment.sizeOptionId) {
       changes['sizeOptionId'] = draft.sizeOptionId;
     }
-    if (draft.description.trim() != (shipment.cargoDescription ?? '')) {
-      changes['cargoDescription'] = draft.description.trim();
+    if (draft.descriptionForShipment != (shipment.cargoDescription ?? '')) {
+      changes['cargoDescription'] = draft.descriptionForShipment;
     }
     final existingItemCount = shipment.itemCount;
     if (existingItemCount == null || draft.itemCount != existingItemCount) {
@@ -389,30 +505,90 @@ _showError(message, field: error.field);
   @override
   Widget build(BuildContext context) {
     final shipment = widget.draft.shipment;
+    final isAiPreflight = _isAiPreflight;
     return CargoPageScaffold(
-      title: 'Add cargo photos',
-      step: 5,
-      buttonText: _isSubmitting
+      title: isAiPreflight ? 'Estimate your cargo' : 'Add cargo photos',
+      step: isAiPreflight ? 1 : 5,
+      buttonText: isAiPreflight
+          ? 'Continue to cargo details'
+          : _isSubmitting
           ? 'Saving shipment...'
           : shipment == null
           ? 'Create draft and request prices'
           : 'Upload photos and request prices',
-      buttonEnabled: !_isSubmitting,
-      isLoading: _isSubmitting,
-      onContinue: _createAndRequestQuotes,
+      buttonEnabled: isAiPreflight
+          ? !_isAnalyzing && widget.draft.aiProducts.isNotEmpty
+          : !_isSubmitting,
+      isLoading: !isAiPreflight && _isSubmitting,
+      onContinue: isAiPreflight
+          ? _continueWithAiEstimate
+          : _createAndRequestQuotes,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Capture up to 10 JPEG, PNG, or WebP cargo photos. Each photo must be no larger than 5 MB.',
+            isAiPreflight
+                ? 'For the best estimate, include the full item and any readable product or package label in the first photo. Wasla AI analyzes the first photo; you can add more photos for the shipment too.'
+                : 'Capture up to 10 JPEG, PNG, or WebP cargo photos. Each photo must be no larger than 5 MB.',
             style: AppTypography.bodySm,
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
-            onPressed: _isSubmitting ? null : () => _capturePhoto(source: ImageSource.gallery),
+            onPressed: _isSubmitting || _photoCount >= 10
+                ? null
+                : () => _capturePhoto(source: ImageSource.gallery),
             icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text('Choose from Gallery'),
+            label: Text(
+              widget.draft.photos.isEmpty
+                  ? 'Choose from Gallery'
+                  : 'Add another photo',
+            ),
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _isSubmitting || _photoCount >= 10
+                ? null
+                : () => _capturePhoto(source: ImageSource.camera),
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: const Text('Take a photo'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed:
+                _isSubmitting ||
+                    _isAnalyzing ||
+                    widget.draft.photos.isEmpty ||
+                    widget.draft.aiProducts.isNotEmpty
+                ? null
+                : _analyzeCargoPhoto,
+            icon: _isAnalyzing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome),
+            label: Text(
+              _isAnalyzing
+                  ? 'Analyzing cargo photo...'
+                  : widget.draft.aiProducts.isNotEmpty
+                  ? 'Photo analyzed'
+                  : 'Analyze cargo photo',
+            ),
+          ),
+          if (widget.draft.aiProducts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _aiEstimateCard(),
+            if (!isAiPreflight)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Review the filled cargo details'),
+                ),
+              ),
+          ],
           const SizedBox(height: 12),
           if (widget.draft.photos.isEmpty && (shipment?.photos.isEmpty ?? true))
             _emptyPhotoState()
@@ -468,11 +644,13 @@ _showError(message, field: error.field);
               style: AppTypography.bodyXs,
             ),
           ],
-          const SizedBox(height: 20),
-          const CargoSectionLabel('Move summary'),
-          _SummaryRow(label: 'Cargo', value: widget.draft.category),
-          _SummaryRow(label: 'From', value: widget.draft.pickup),
-          _SummaryRow(label: 'To', value: widget.draft.destination),
+          if (!isAiPreflight) ...[
+            const SizedBox(height: 20),
+            const CargoSectionLabel('Move summary'),
+            _SummaryRow(label: 'Cargo', value: widget.draft.category),
+            _SummaryRow(label: 'From', value: widget.draft.pickup),
+            _SummaryRow(label: 'To', value: widget.draft.destination),
+          ],
         ],
       ),
     );
@@ -480,7 +658,9 @@ _showError(message, field: error.field);
 
   Widget _emptyPhotoState() => GestureDetector(
     behavior: HitTestBehavior.opaque,
-    onTap: _isSubmitting ? null : () => _capturePhoto(source: ImageSource.camera),
+    onTap: _isSubmitting
+        ? null
+        : () => _capturePhoto(source: ImageSource.camera),
     child: Container(
       width: double.infinity,
       height: 150,
@@ -492,11 +672,46 @@ _showError(message, field: error.field);
       child: const Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.add_a_photo_outlined, size: 38, color: AppColors.darkGreen),
+          Icon(
+            Icons.add_a_photo_outlined,
+            size: 38,
+            color: AppColors.darkGreen,
+          ),
           SizedBox(height: 8),
-          Text('No cargo photos captured'),
+          Text('No cargo photos selected or captured'),
         ],
       ),
+    ),
+  );
+
+  Widget _aiEstimateCard() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: AppColors.light,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('AI visual estimate', style: AppTypography.labelMd),
+        const SizedBox(height: 4),
+        for (final product in widget.draft.aiProducts)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '${product.name} × ${product.quantity} · '
+              'L × W × H: ${product.dimensionsLabel} cm · '
+              '${product.weightLabel} kg',
+              style: AppTypography.bodySm,
+            ),
+          ),
+        const SizedBox(height: 8),
+        Text(
+          'Dimensions and weight are visual estimates. Review and edit the filled description and weight before continuing.',
+          style: AppTypography.bodyXs,
+        ),
+      ],
     ),
   );
 
@@ -520,16 +735,19 @@ _showError(message, field: error.field);
               const Spacer(),
               IconButton(
                 tooltip: 'Re-upload photo',
-                onPressed: _isSubmitting
+                onPressed: _isSubmitting || _isAnalyzing
                     ? null
                     : () => _capturePhoto(replaceIndex: index),
                 icon: const Icon(Icons.refresh),
               ),
               IconButton(
                 tooltip: 'Delete photo',
-                onPressed: _isSubmitting
+                onPressed: _isSubmitting || _isAnalyzing
                     ? null
-                    : () => setState(() => widget.draft.photos.removeAt(index)),
+                    : () => setState(() {
+                        if (index == 0) widget.draft.clearAiEstimate();
+                        widget.draft.photos.removeAt(index);
+                      }),
                 icon: const Icon(Icons.delete_outline),
               ),
             ],

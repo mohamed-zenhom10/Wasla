@@ -20,9 +20,9 @@ class VehiclesSmallPage extends StatefulWidget {
 }
 
 class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
-final _service = ShipmentService();
-final _walletService = WalletService();
-String? _selectedQuoteId;
+  final _service = ShipmentService();
+  final _walletService = WalletService();
+  String? _selectedQuoteId;
   String? _errorMessage;
   String? _errorCode;
   bool _isLoading = false;
@@ -39,14 +39,29 @@ String? _selectedQuoteId;
     final shipment = _shipment;
     if (shipment == null || shipment.acceptedQuote != null) return;
     if (_selectedQuoteId != null) return;
+    final aiVehicleTypeId = widget.draft.aiRecommendedVehicleTypeId;
+    if (aiVehicleTypeId != null) {
+      for (final quote in shipment.quotes) {
+        if (quote.vehicleTypeId == aiVehicleTypeId &&
+            quote.status == 'offered' &&
+            !quote.isExpired) {
+          _selectedQuoteId = quote.id;
+          widget.draft.selectedQuote = quote;
+          return;
+        }
+      }
+    }
     for (final quote in shipment.quotes) {
-      if (quote.recommended) {
+      if (quote.recommended && quote.status == 'offered' && !quote.isExpired) {
         _selectedQuoteId = quote.id;
         widget.draft.selectedQuote = quote;
         return;
       }
     }
   }
+
+  bool _isAiRecommended(ShipmentQuote quote) =>
+      quote.vehicleTypeId == widget.draft.aiRecommendedVehicleTypeId;
 
   String _vehicleName(String id) {
     final catalog = widget.draft.catalog;
@@ -81,7 +96,9 @@ String? _selectedQuoteId;
     if (widget.draft.paymentMethod == 'wallet') {
       final wallet = await _walletService.getWallet();
       final balance =
-          double.tryParse(wallet.available) ?? double.tryParse(wallet.balance) ?? 0;
+          double.tryParse(wallet.available) ??
+          double.tryParse(wallet.balance) ??
+          0;
       final fare = double.tryParse(selected.customerAmount) ?? 0;
       if (balance < fare) {
         _showError(
@@ -90,11 +107,11 @@ String? _selectedQuoteId;
         return;
       }
     }
-setState(() {
-_isLoading = true;
-_errorMessage = null;
-_errorCode = null;
-});
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _errorCode = null;
+    });
     try {
       final updated = await _service.acceptQuote(
         shipment: shipment,
@@ -107,12 +124,12 @@ _errorCode = null;
         );
         return;
       }
-widget.draft.selectedQuote = updated.acceptedQuote;
-if (widget.draft.paymentMethod == 'wallet') {
-await _walletService.getWallet();
-}
-if (!mounted) return;
-Navigator.of(context).push(
+      widget.draft.selectedQuote = updated.acceptedQuote;
+      if (widget.draft.paymentMethod == 'wallet') {
+        await _walletService.getWallet();
+      }
+      if (!mounted) return;
+      Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ShipmentDetailsPage(
             shipmentId: updated.id,
@@ -120,22 +137,22 @@ Navigator.of(context).push(
           ),
         ),
       );
-} on ShipmentApiException catch (error) {
-if (error.code == 'QUOTE_EXPIRED' ||
-    error.code == 'QUOTE_OUTDATED' ||
-    error.code == 'QUOTE_NOT_AVAILABLE') {
-  widget.draft.selectedQuote = null;
-  _selectedQuoteId = null;
-}
-_showError(
-error.code == 'WALLET_NEGATIVE'
-    ? 'Your wallet balance is negative. Top up your wallet before requesting a shipment.'
-    : error.code == 'WALLET_TOO_LOW'
-        ? 'The wallet balance is too low for this shipment. Top up your wallet or choose cash for the recipient to pay.'
-        : error.message,
-code: error.code,
-);
-} finally {
+    } on ShipmentApiException catch (error) {
+      if (error.code == 'QUOTE_EXPIRED' ||
+          error.code == 'QUOTE_OUTDATED' ||
+          error.code == 'QUOTE_NOT_AVAILABLE') {
+        widget.draft.selectedQuote = null;
+        _selectedQuoteId = null;
+      }
+      _showError(
+        error.code == 'WALLET_NEGATIVE'
+            ? 'Your wallet balance is negative. Top up your wallet before requesting a shipment.'
+            : error.code == 'WALLET_TOO_LOW'
+            ? 'The wallet balance is too low for this shipment. Top up your wallet or choose cash for the recipient to pay.'
+            : error.message,
+        code: error.code,
+      );
+    } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -393,7 +410,12 @@ code: error.code,
                       ),
                     ),
                   ),
-                  if (quote.recommended)
+                  if (_isAiRecommended(quote))
+                    const Chip(
+                      label: Text('AI suggested'),
+                      visualDensity: VisualDensity.compact,
+                    )
+                  else if (quote.recommended)
                     const Chip(
                       label: Text('Recommended'),
                       visualDensity: VisualDensity.compact,

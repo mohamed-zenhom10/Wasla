@@ -1,0 +1,702 @@
+{
+  "name": "Wasla API",
+  "version": "1.0.0",
+  "basePath": "/api",
+  "baseUrls": [
+    "http://localhost:3000/api",
+    "https://wasla-api-464a.onrender.com/api"
+  ],
+  "source": "API.md and backend route handlers",
+  "authorization": "Bearer access token unless the endpoint is documented as public",
+  "externalIntegrations": [
+    {
+      "provider": "TomTom",
+      "purpose": "Map tiles, traffic tiles, and vehicle routing",
+      "baseUrl": "https://api.tomtom.com",
+      "endpoints": [
+        "GET /map/1/tile/basic/night/{zoom}/{x}/{y}.png",
+        "GET /traffic/map/4/tile/flow/relative/{zoom}/{x}/{y}.png",
+        "GET /routing/1/calculateRoute/{startLat},{startLon}:{endLat},{endLon}/json"
+      ],
+      "runtime": "Flutter customer and driver apps",
+      "keyVariable": "TOMTOM_API_KEY",
+      "localConfigFiles": [
+        "mobile/customer/tomtom-key.json",
+        "mobile/driver/tomtom-key.json"
+      ]
+    },
+    {
+      "provider": "OCR.Space",
+      "purpose": "Driver national ID image OCR",
+      "baseUrl": "https://api.ocr.space",
+      "endpoints": ["POST /parse/image"],
+      "runtime": "Flutter driver app",
+      "keyVariable": "NATIONAL_ID_OCR_API_KEY",
+      "localConfigFiles": ["mobile/driver/tomtom-key.json"]
+    },
+    {
+      "provider": "Google Gemini",
+      "purpose": "Cargo image analysis",
+      "baseUrl": "https://generativelanguage.googleapis.com",
+      "endpoints": [
+        "POST /v1beta/models/{GEMINI_MODEL}:generateContent"
+      ],
+      "runtime": "Backend only",
+      "proxyEndpoint": "POST /ai/cargo/analyze",
+      "keyVariable": "GEMINI_API_KEY",
+      "localConfigFiles": ["backend/.env"]
+    }
+  ],
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/admin/cargo-categories"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/cargo-categories/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/cargo-categories/:id/sizes"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/cargo-sizes/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/catalog"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/cities"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/cities/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/coupons"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/coupons"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/coupons/:id"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/coupons/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/driver-documents/:id/review"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/drivers"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/drivers/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/drivers/:id/approve"
+    },
+    {
+      "method": "PUT",
+      "path": "/admin/drivers/:id/debt-limit"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/drivers/:id/reject"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/map"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/payout-accounts"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payout-accounts/:id/review"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/payouts"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/payouts/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payouts/:id/pay"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payouts/:id/reject"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/payouts/run"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/policies"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/policies"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/policies/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/policies/:id/publish"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/review-tags"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/review-tags/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settings"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/settings"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settlements"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settlements/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/settlements/:id/reject"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/settlements/:id/verify"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/shipment-groups"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/shipment-groups/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/shipments"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/shipments/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/topups"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/topups/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/topups/:id/reject"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/topups/:id/verify"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/trips"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/trips/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/trips/:id/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/trips/:id/new-code"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vehicle-documents/:id/review"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vehicle-types"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/vehicle-types/:id"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/vehicles/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vehicles/:id/activate"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/vehicles/:id/reject"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/wallets/:kind/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/wallets/:kind/:id/adjust"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/withdrawals"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/withdrawals/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/withdrawals/:id/pay"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/withdrawals/:id/reject"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/zones"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/zones"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/zones/:id"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/zones/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/ai/cargo/analyze",
+      "description": "Analyze cargo, read visible product/package specifications, estimate assembled and disassembled dimensions plus practical packed dimensions and space, and recommend a suitable vehicle for the shipment.",
+      "requestContentTypes": ["image/jpeg", "image/png", "image/webp"],
+      "requestBody": "Raw image bytes (maximum 5 MB)",
+      "response": {
+        "recommended_vehicle_type_code": "small_pickup|quarter_truck|jumbo|heavy_truck",
+        "products": [
+          {
+            "item_name": "string",
+            "quantity": "integer",
+            "suitable_vehicle_type": "string",
+            "is_disassemblable": "boolean|null",
+            "dimensions_cm": {
+              "length": "number|null",
+              "width": "number|null",
+              "height": "number|null"
+            },
+            "disassembled_dimensions_cm": {
+              "length": "number|null",
+              "width": "number|null",
+              "height": "number|null"
+            },
+            "packed_dimensions_cm": {
+              "length": "number|null",
+              "width": "number|null",
+              "height": "number|null"
+            },
+            "packed_space_m3": {
+              "min": "number|null",
+              "max": "number|null"
+            },
+            "dimension_source": "packaging_or_product_label|visual_estimate|mixed|unknown",
+            "visible_product_reference": "string",
+            "packing_note": "string",
+            "estimated_weight_kg": {
+              "min": "number|null",
+              "max": "number|null"
+            },
+            "material": "string",
+            "confidence": "number"
+          }
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/refresh"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/resend-code"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/reset-password"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/verify-email"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog/zone"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/application"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/application/submit"
+    },
+    {
+      "method": "PUT",
+      "path": "/driver/documents/:type"
+    },
+    {
+      "method": "PUT",
+      "path": "/driver/documents/driving_license_front"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/location"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/offers"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/offers/:id/accept"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/offers/:id/decline"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/offline"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/online"
+    },
+    {
+      "method": "PUT",
+      "path": "/driver/profile"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/status"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/trips"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/trips/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/arrive-dropoff"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/arrive-pickup"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/cancel"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/deliver"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/depart"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/loaded"
+    },
+    {
+      "method": "PUT",
+      "path": "/driver/trips/:id/photos/delivery"
+    },
+    {
+      "method": "PUT",
+      "path": "/driver/trips/:id/photos/pickup"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/start"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/trips/:id/verify-code"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/trips/current"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/vehicles"
+    },
+    {
+      "method": "PATCH",
+      "path": "/driver/vehicles/:id"
+    },
+    {
+      "method": "PUT",
+      "path": "/driver/vehicles/:id/documents/:type"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/wallet"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/wallet/payouts"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/wallet/settlements"
+    },
+    {
+      "method": "POST",
+      "path": "/driver/wallet/settlements"
+    },
+    {
+      "method": "GET",
+      "path": "/driver/wallet/transactions"
+    },
+    {
+      "method": "GET",
+      "path": "/files/:name"
+    },
+    {
+      "method": "GET",
+      "path": "/health"
+    },
+    {
+      "method": "GET",
+      "path": "/me"
+    },
+    {
+      "method": "POST",
+      "path": "/me/accept-policies"
+    },
+    {
+      "method": "GET",
+      "path": "/me/payout-account"
+    },
+    {
+      "method": "PUT",
+      "path": "/me/payout-account"
+    },
+    {
+      "method": "GET",
+      "path": "/me/wallet"
+    },
+    {
+      "method": "PUT",
+      "path": "/me/wallet/payment-method"
+    },
+    {
+      "method": "GET",
+      "path": "/me/wallet/topups"
+    },
+    {
+      "method": "POST",
+      "path": "/me/wallet/topups"
+    },
+    {
+      "method": "GET",
+      "path": "/me/wallet/transactions"
+    },
+    {
+      "method": "GET",
+      "path": "/me/wallet/withdrawals"
+    },
+    {
+      "method": "POST",
+      "path": "/me/wallet/withdrawals"
+    },
+    {
+      "method": "POST",
+      "path": "/me/wallet/withdrawals/:id/cancel"
+    },
+    {
+      "method": "GET",
+      "path": "/policies"
+    },
+    {
+      "method": "GET",
+      "path": "/shipment-groups"
+    },
+    {
+      "method": "POST",
+      "path": "/shipment-groups"
+    },
+    {
+      "method": "GET",
+      "path": "/shipment-groups/:id"
+    },
+    {
+      "method": "PATCH",
+      "path": "/shipment-groups/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/shipment-groups/:id/cancel"
+    },
+    {
+      "method": "PUT",
+      "path": "/shipment-groups/:id/order"
+    },
+    {
+      "method": "POST",
+      "path": "/shipment-groups/:id/quotes"
+    },
+    {
+      "method": "POST",
+      "path": "/shipment-groups/:id/quotes/accept"
+    },
+    {
+      "method": "POST",
+      "path": "/shipment-groups/:id/request"
+    },
+    {
+      "method": "POST",
+      "path": "/shipment-groups/:id/stops"
+    },
+    {
+      "method": "DELETE",
+      "path": "/shipment-groups/:id/stops/:stopId"
+    },
+    {
+      "method": "PATCH",
+      "path": "/shipment-groups/:id/stops/:stopId"
+    },
+    {
+      "method": "PUT",
+      "path": "/shipment-groups/:id/stops/:stopId/photos"
+    },
+    {
+      "method": "DELETE",
+      "path": "/shipment-groups/:id/stops/:stopId/photos/:photoId"
+    },
+    {
+      "method": "GET",
+      "path": "/shipment-groups/:id/tracking"
+    },
+    {
+      "method": "POST",
+      "path": "/shipment-groups/:id/withdraw-price"
+    },
+    {
+      "method": "GET",
+      "path": "/shipments"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments"
+    },
+    {
+      "method": "GET",
+      "path": "/shipments/:id"
+    },
+    {
+      "method": "PATCH",
+      "path": "/shipments/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/cancel"
+    },
+    {
+      "method": "PUT",
+      "path": "/shipments/:id/photos"
+    },
+    {
+      "method": "DELETE",
+      "path": "/shipments/:id/photos/:photoId"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/quotes"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/quotes/:quoteId/accept"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/request"
+    },
+    {
+      "method": "GET",
+      "path": "/shipments/:id/tracking"
+    },
+    {
+      "method": "POST",
+      "path": "/shipments/:id/withdraw-price"
+    }
+  ]
+}

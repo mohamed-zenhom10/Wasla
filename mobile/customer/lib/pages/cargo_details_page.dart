@@ -24,6 +24,7 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
   late final TextEditingController _descriptionController;
   late final TextEditingController _itemCountController;
   late final TextEditingController _weightController;
+  late final TextEditingController _dimensionsController;
   late final TextEditingController _recipientNameController;
   late final TextEditingController _recipientPhoneController;
   IsoCode _recipientPhoneCountry = IsoCode.EG;
@@ -47,6 +48,9 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
     );
     _weightController = TextEditingController(
       text: widget.draft.weightKg?.toString() ?? '',
+    );
+    _dimensionsController = TextEditingController(
+      text: widget.draft.cargoDimensionsText,
     );
     _recipientNameController = TextEditingController(
       text: widget.draft.recipientName,
@@ -91,13 +95,27 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
     _descriptionController.dispose();
     _itemCountController.dispose();
     _weightController.dispose();
+    _dimensionsController.dispose();
     _recipientNameController.dispose();
     _recipientPhoneController.dispose();
     super.dispose();
   }
 
-  void _continue() {
+  Future<void> _continue() async {
     if (!_formKey.currentState!.validate()) return;
+    if (widget.draft.aiProducts.isNotEmpty) {
+      final description = _descriptionController.text.trim();
+      final baselineDescription = description
+          .split('\nAI detected cargo:')
+          .first
+          .trim();
+      widget.draft.cargoDescriptionBeforeAi = baselineDescription;
+      widget.draft.cargoDimensionsText = _dimensionsController.text.trim();
+      final editedWeight = double.tryParse(_weightController.text.trim());
+      if (editedWeight != widget.draft.weightKg) {
+        widget.draft.weightKgBeforeAi = editedWeight;
+      }
+    }
     widget.draft
       ..cargoDescription = _descriptionController.text.trim()
       ..itemCount = int.parse(_itemCountController.text.trim())
@@ -107,24 +125,32 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
       ..recipientName = _recipientNameController.text.trim()
       ..recipientPhone = widget.draft.farePaidBy == 'recipient'
           ? (InternationalPhoneNumber.toE164(
-                _recipientPhoneController.text,
-                _recipientPhoneCountry,
-              ) ??
-              '')
+                  _recipientPhoneController.text,
+                  _recipientPhoneCountry,
+                ) ??
+                '')
           : ''
       ..pickupType = _isScheduled ? 'scheduled' : 'now'
       ..scheduledAt = _isScheduled ? _scheduledAt : null;
     widget.draft.fieldErrors.clear();
-    Navigator.of(context).push(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => CaptureCargoPage(draft: widget.draft),
       ),
     );
+    if (!mounted) return;
+    setState(() {
+      _descriptionController.text = widget.draft.cargoDescription;
+      _itemCountController.text = '${widget.draft.itemCount}';
+      _weightController.text = widget.draft.weightKg?.toString() ?? '';
+      _dimensionsController.text = widget.draft.cargoDimensionsText;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final sizeOptions = widget.draft.catalog?.activeCategories
+    final sizeOptions =
+        widget.draft.catalog?.activeCategories
             .where((item) => item.id == widget.draft.categoryId)
             .firstOrNull
             ?.activeSizes ??
@@ -255,6 +281,30 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
                     : null;
               },
             ),
+            if (widget.draft.aiEstimatedWeightKg case final estimatedWeight?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'AI estimated total weight (upper estimate): '
+                  '${estimatedWeight.toStringAsFixed(1)} kg. Confirm or edit it.',
+                  style: AppTypography.bodyXs,
+                ),
+              ),
+            if (widget.draft.aiProducts.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              CargoTextField(
+                label: 'Estimated dimensions (cm; length × width × height)',
+                controller: _dimensionsController,
+                icon: Icons.straighten,
+                maxLines: 2,
+                validator: (_) => null,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Visual estimate only. Edit if you know the exact dimensions.',
+                style: AppTypography.bodyXs,
+              ),
+            ],
             const SizedBox(height: 18),
             TextFormField(
               initialValue: '${widget.draft.helpersCount}',
@@ -282,7 +332,9 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
               },
               onChanged: (value) {
                 final count = int.tryParse(value.trim());
-                widget.draft.helpersCount = count == null || count < 0 ? 0 : (count > 10 ? 10 : count);
+                widget.draft.helpersCount = count == null || count < 0
+                    ? 0
+                    : (count > 10 ? 10 : count);
               },
             ),
             SwitchListTile(
@@ -293,17 +345,19 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
                   setState(() => widget.draft.isFragile = value),
             ),
             const SizedBox(height: 12),
-DropdownButtonFormField<String>(
-  initialValue: widget.draft.paymentMethod ?? 'none',
-  decoration: const InputDecoration(labelText: 'Payment method'),
-  style: AppTypography.bodyMd,
-  items: const [
-    DropdownMenuItem(value: 'cash', child: Text('Cash')),
-    DropdownMenuItem(value: 'wallet', child: Text('Wallet')),
-    DropdownMenuItem(value: 'none', child: Text('No default')),
-  ],
+            DropdownButtonFormField<String>(
+              initialValue: widget.draft.paymentMethod ?? 'none',
+              decoration: const InputDecoration(labelText: 'Payment method'),
+              style: AppTypography.bodyMd,
+              items: const [
+                DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                DropdownMenuItem(value: 'wallet', child: Text('Wallet')),
+                DropdownMenuItem(value: 'none', child: Text('No default')),
+              ],
               onChanged: (value) => setState(() {
-                widget.draft.paymentMethod = value == 'none' ? null : (value ?? 'cash');
+                widget.draft.paymentMethod = value == 'none'
+                    ? null
+                    : (value ?? 'cash');
                 if (value == 'wallet') {
                   widget.draft.farePaidBy = 'sender';
                 }
@@ -316,7 +370,10 @@ DropdownButtonFormField<String>(
                 style: AppTypography.bodyMd,
                 items: const [
                   DropdownMenuItem(value: 'sender', child: Text('Sender')),
-                  DropdownMenuItem(value: 'recipient', child: Text('Recipient')),
+                  DropdownMenuItem(
+                    value: 'recipient',
+                    child: Text('Recipient'),
+                  ),
                 ],
                 onChanged: (value) => setState(() {
                   if (value != null) widget.draft.farePaidBy = value;
@@ -418,8 +475,7 @@ DropdownButtonFormField<String>(
                             horizontal: 12,
                             vertical: 16,
                           ),
-                          errorText:
-                              widget.draft.fieldErrors['recipientPhone'],
+                          errorText: widget.draft.fieldErrors['recipientPhone'],
                         ),
                       ),
                     ),

@@ -819,6 +819,40 @@ Errors: `PRICE_NOT_ACCEPTED`, `PRICE_TOO_OLD` (the pickup time passed, withdraw 
 
 Errors: `CANCEL_FEE` (with `fee`), `CARGO_LOADED`, `WRONG_STATUS`
 
+## AI cargo image analysis
+
+### POST /ai/cargo/analyze (customer)
+
+Send the image bytes directly as the request body with `Content-Type: image/jpeg`, `image/png`, or `image/webp` (maximum 5 MB). The endpoint requires a customer access token and is limited to 10 requests per minute per customer.
+
+Returns estimated cargo items and one recommended vehicle type for the whole shipment. Dimensions are in centimeters and weight ranges are in kilograms; estimates are not physical measurements. When readable, package/product label dimensions and text are included with their source. `disassembled_dimensions_cm` describes the largest part after disassembly; `packed_dimensions_cm` describes the practical loading envelope after arranging the item or its parts. `packed_space_m3` is the estimated range per item, including reasonable packing gaps; multiply its limits by `quantity` to estimate total shipment space.
+
+```json
+{
+  "recommended_vehicle_type_code": "quarter_truck",
+  "products": [
+    {
+      "item_name": "كنبة",
+      "quantity": 1,
+      "suitable_vehicle_type": "ربع نقل",
+      "is_disassemblable": true,
+      "dimensions_cm": { "length": 180, "width": 85, "height": 75 },
+      "disassembled_dimensions_cm": { "length": 90, "width": 85, "height": 40 },
+      "packed_dimensions_cm": { "length": 90, "width": 85, "height": 40 },
+      "packed_space_m3": { "min": 0.28, "max": 0.36 },
+      "dimension_source": "packaging_or_product_label",
+      "visible_product_reference": "Model ABC; package dimensions 90 × 85 × 40 cm",
+      "packing_note": "فك الأرجل ورصّ القطع المسطحة بجانب بعضها",
+      "estimated_weight_kg": { "min": 35, "max": 55 },
+      "material": "قماش وخشب",
+      "confidence": 0.82
+    }
+  ]
+}
+```
+
+The backend must have `GEMINI_API_KEY` configured. Errors include `AI_NOT_CONFIGURED`, `AI_TIMEOUT`, `AI_PROVIDER_ERROR`, `NO_CARGO_DETECTED`, and `TOO_MANY_REQUESTS`.
+
 ## Grouped orders
 
 One pickup, many drop-offs, one vehicle. For example a shop sends 3 orders to 3 customers from its warehouse. Everything under `/shipment-groups` needs a customer account.

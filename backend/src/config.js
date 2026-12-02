@@ -74,6 +74,8 @@ const config = {
     .filter(Boolean),
   jwtSecret: process.env.JWT_SECRET,
   nationalIdKey: process.env.NATIONAL_ID_KEY,
+  geminiApiKey: process.env.GEMINI_API_KEY,
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
   cloudinary,
   mail: {
     host: process.env.SMTP_HOST,

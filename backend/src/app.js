@@ -13,6 +13,7 @@ import filesRouter from './routes/files.js';
 import shipmentsRouter from './routes/shipments.js';
 import shipmentGroupsRouter from './routes/shipmentGroups.js';
 import walletRouter from './routes/wallet.js';
+import aiRouter from './routes/ai.js';
 
 const app = express();
 
@@ -34,6 +35,7 @@ app.use('/api/driver', driverRouter);
 app.use('/api/files', filesRouter);
 app.use('/api/shipments', shipmentsRouter);
 app.use('/api/shipment-groups', shipmentGroupsRouter);
+app.use('/api/ai', aiRouter);
 
 app.use((req, res, next) => {
   next(new AppError(404, 'NOT_FOUND', 'Route not found'));

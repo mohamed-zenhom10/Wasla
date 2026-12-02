@@ -8,6 +8,8 @@ flutter run -d edge --web-port 5173 --dart-define=NATIONAL_ID_OCR_API_KEY=K85909
 
 flutter run -d edge --web-port 5173 --dart-define=NATIONAL_ID_OCR_API_KEY=K8858359170701888957
 
+flutter run -d edge --web-port 5173 --dart-define-from-file=tomtom-key.json --dart-define-from-file=lib/gemini-key.json
+
 
 mapsAPI:6MWZcpW8yeVoxLIybxXjbz8aE8N70pUP
 
@@ -29,3 +31,51 @@ flutter run -d edge --web-port 5173 --dart-define-from-file=tomtom-key.json
 
 cus
 flutter run -d edge --web-port 5173 --dart-define-from-file=tomtom-key.json
+flutter run -d edge --web-port 5173 --dart-define-from-file=tomtom-key.json --dart-define-from-file=lib/gemini-key.json
+
+flutter build apk --release --dart-define-from-file=tomtom-key.json --dart-define-from-file=lib/gemini-key.json
+
+
+
+
+LOCAL API CONFIGURATION
+
+Do not store API keys or account passwords in this file or commit them to Git.
+
+TomTom maps and routing:
+- Local Flutter files: mobile\customer\tomtom-key.json and mobile\driver\tomtom-key.json
+- Define: TOMTOM_API_KEY
+
+National ID OCR (driver app):
+- Local Flutter file: mobile\driver\tomtom-key.json
+- Define: NATIONAL_ID_OCR_API_KEY
+
+Cargo image analysis (Gemini):
+- Local Flutter file: mobile\customer\lib\gemini-key.json
+- Define: GEMINI_API_KEY
+- When this key is provided, the customer app sends cargo images directly to Gemini.
+- Without this key, the app uses the backend route and shows a configuration error if that route is unavailable.
+- A key compiled into Flutter is extractable from the APK. Use only a restricted key for personal testing.
+- For production, keep GEMINI_API_KEY on the backend and set it in the hosting provider's environment.
+
+API endpoint index: backend\api.json
+
+Run the customer app in Edge:
+cd mobile\customer
+flutter run -d edge --web-port 5173 --dart-define-from-file=tomtom-key.json --dart-define-from-file=lib/gemini-key.json
+
+Run the driver app in Edge:
+cd mobile\driver
+flutter run -d edge --web-port 5173 --dart-define-from-file=tomtom-key.json
+
+Build the driver Android app:
+cd mobile\driver
+flutter build apk --release --dart-define-from-file=tomtom-key.json
+
+Build the customer Android APK with local TomTom and Gemini configuration:
+cd mobile\customer
+flutter build apk --release --dart-define-from-file=tomtom-key.json --dart-define-from-file=lib/gemini-key.json
+
+The local key files are ignored by Git. Keys compiled into Flutter apps can be
+extracted; restrict them in provider dashboards and rotate any key previously
+shared or exposed.

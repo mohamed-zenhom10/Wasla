@@ -37,6 +37,7 @@ mobile/customer/.kilo/kilo.jsonc
 /build/
 /coverage/
 /tomtom-key.json
+/lib/gemini-key.json
 
 # Symbolication related
 app.*.symbols
