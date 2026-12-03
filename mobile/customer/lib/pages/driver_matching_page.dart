@@ -11,6 +11,7 @@ import 'package:main/routing/app_route.dart';
 import 'package:main/services/cargo_order_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/utils/restart_shipment_flow.dart';
 
 enum _ShipmentEditAction { withdraw, cancel, none }
 
@@ -177,7 +178,14 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Shipment withdrawn for editing.')),
       );
-      await _startNewBookingFrom(shipment);
+      await restartShipmentFlowFromFirstStep(
+        context,
+        onCatalogError: (message) {
+          if (mounted) {
+            setState(() => _errorMessage = message);
+          }
+        },
+      );
     } on ShipmentApiException catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = error.message);
@@ -207,7 +215,14 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Shipment cancelled successfully.')),
       );
-      await _startNewBookingFrom(shipment);
+      await restartShipmentFlowFromFirstStep(
+        context,
+        onCatalogError: (message) {
+          if (mounted) {
+            setState(() => _errorMessage = message);
+          }
+        },
+      );
     } on ShipmentApiException catch (error) {
       if (!mounted) return;
       if (error.code == 'CANCEL_FEE') {

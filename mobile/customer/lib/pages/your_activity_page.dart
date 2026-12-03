@@ -5,6 +5,7 @@ import 'package:main/models/shipment.dart';
 import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/utils/pickup_time.dart';
 
 class TripsRefreshObserver extends NavigatorObserver {
   static Future<void> Function({required bool reset})? onDidPopNext;
@@ -238,7 +239,7 @@ class _ShipmentCard extends StatelessWidget {
           Text('To: ${item.dropoffAddress ?? '—'}'),
           if (item.pickupWindowStart != null)
             Text(
-              'Pickup: ${item.pickupWindowStart!.toLocal()}',
+              'Pickup: ${formatPickupTime(item.pickupWindowStart) ?? '—'}',
               style: AppTypography.bodyXs,
             ),
           if (item.customerAmount != null)

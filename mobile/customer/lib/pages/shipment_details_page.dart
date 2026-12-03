@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/pages/driver_matching_page.dart';
-import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/screens/home_screen.dart';
 import 'package:main/pages/review_tags_page.dart';
-import 'package:main/services/cargo_order_service.dart';
-import 'package:main/services/language_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/utils/pickup_time.dart';
+import 'package:main/utils/restart_shipment_flow.dart';
 
 class ShipmentDetailsPage extends StatefulWidget {
   const ShipmentDetailsPage({
@@ -75,7 +74,7 @@ if (shipment.paymentMethod == 'wallet') {
 await _walletService.getWallet();
 }
 if (!mounted) return;
-final homeState = context.findAncestorStateOfType<HomeScreenState>();
+final homeState = HomeScreenState.instance;
 homeState?.markShipmentSubmitted(updated.id);
 setState(() => _shipment = updated);
       Navigator.of(context).push(
@@ -139,51 +138,27 @@ Future<void> _withdrawPrice() async {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+    if (mounted) {
+      await restartShipmentFlowFromFirstStep(
+        context,
+        onCatalogError: (message) {
+          if (mounted) {
+            setState(() => _errorMessage = message);
+          }
+        },
+      );
+    }
   }
 
   Future<void> _editDraft(Shipment shipment) async {
-    try {
-      final catalog = await _service.getCatalog();
-      final category = catalog.activeCategories
-          .where((item) => item.id == shipment.cargoCategoryId)
-          .firstOrNull;
-      final draft = CargoOrderDraft()
-        ..catalog = catalog
-        ..shipment = shipment
-        ..categoryId = shipment.cargoCategoryId
-        ..category = category == null ? '' : LanguageService.displayName(category.nameAr, category.nameEn)
-        ..sizeOptionId = shipment.sizeOptionId
-        ..size = category == null ? '' : LanguageService.displayName(category.nameAr, category.nameEn)
-        ..description = shipment.cargoDescription ?? ''
-        ..itemCount = shipment.itemCount ?? 1
-        ..isFragile = shipment.isFragile ?? false
-        ..weightKg = shipment.weightKg
-        ..helpersCount = shipment.helpersCount ?? 0
-        ..requestedVehicleTypeId = shipment.requestedVehicleTypeId
-        ..pickup = shipment.pickup?.address ?? ''
-        ..pickupLatitude = shipment.pickup?.latitude
-        ..pickupLongitude = shipment.pickup?.longitude
-        ..pickupNotes = shipment.pickup?.notes ?? ''
-        ..destination = shipment.dropoff?.address ?? ''
-        ..dropoffLatitude = shipment.dropoff?.latitude
-        ..dropoffLongitude = shipment.dropoff?.longitude
-        ..dropoffNotes = shipment.dropoff?.notes ?? ''
-        ..pickupType = shipment.pickupType ?? 'now'
-        ..scheduledAt = shipment.pickupAt
-        ..paymentMethod = shipment.paymentMethod ?? 'cash'
-        ..farePaidBy = shipment.farePaidBy ?? 'sender'
-        ..recipientName = shipment.recipientName ?? ''
-        ..recipientPhone = shipment.recipientPhone ?? '';
-      draft.fieldErrors.clear();
-      if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CargoCategoryPage(draft: draft),
-        ),
-      );
-    } on ShipmentApiException catch (error) {
-      setState(() => _errorMessage = error.message);
-    }
+    await restartShipmentFlowFromFirstStep(
+      context,
+      onCatalogError: (message) {
+        if (mounted) {
+          setState(() => _errorMessage = message);
+        }
+      },
+    );
   }
 
   @override
@@ -214,10 +189,7 @@ Future<void> _withdrawPrice() async {
                 _section('Status', [
                   Text(
                     TripStatusStyle.label(shipment.status),
-                    style: AppTypography.headingSm.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: TripStatusStyle.color(shipment.status),
-                    ),
+                    style: AppTypography.headingSm,
                   ),
                   if (shipment.acceptedQuote != null)
                     Text(
@@ -243,9 +215,9 @@ Future<void> _withdrawPrice() async {
                   _row('Drop-off', shipment.dropoff?.address),
                   _row(
                     'Pickup time',
-                    (shipment.pickupWindowStart ?? shipment.pickupAt)
-                        ?.toLocal()
-                        .toString(),
+                    formatPickupTime(
+                      shipment.pickupWindowStart ?? shipment.pickupAt,
+                    ),
                   ),
                 ]),
                 if (shipment.acceptedQuote != null &&

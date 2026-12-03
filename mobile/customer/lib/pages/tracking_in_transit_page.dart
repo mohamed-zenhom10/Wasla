@@ -62,9 +62,7 @@ class _TrackingInTransitPageState extends State<TrackingInTransitPage> {
       });
       if (shipment.status == 'delivered') {
         if (mounted) {
-          context
-              .findAncestorStateOfType<HomeScreenState>()
-              ?.resetLocationSelection();
+          HomeScreenState.instance?.resetLocationSelection();
         }
       }
       final terminal =

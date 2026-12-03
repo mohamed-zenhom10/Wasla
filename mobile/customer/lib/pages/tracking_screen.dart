@@ -9,6 +9,8 @@ import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/routing/app_route.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/utils/pickup_time.dart';
+import 'package:main/utils/restart_shipment_flow.dart';
 import 'package:share_plus/share_plus.dart';
 
 class TrackingScreen extends StatefulWidget {
@@ -168,6 +170,14 @@ class _TrackingScreenState extends State<TrackingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Shipment cancelled successfully.')),
         );
+        await restartShipmentFlowFromFirstStep(
+          context,
+          onCatalogError: (message) {
+            if (mounted) {
+              setState(() => _errorMessage = message);
+            }
+          },
+        );
       }
     } on ShipmentApiException catch (error) {
       if (!mounted) return;
@@ -201,10 +211,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
     }
   }
 
-  String _formatDateTime(DateTime? value) {
-    if (value == null) return '—';
-    return '${value.toLocal().year}-${value.toLocal().month.toString().padLeft(2, '0')}-${value.toLocal().day.toString().padLeft(2, '0')} ${value.toLocal().hour.toString().padLeft(2, '0')}:${value.toLocal().minute.toString().padLeft(2, '0')}';
-  }
+  String _formatDateTime(DateTime? value) => formatPickupTime(value) ?? '—';
 
   Widget _card({required Widget child}) => Container(
         width: double.infinity,

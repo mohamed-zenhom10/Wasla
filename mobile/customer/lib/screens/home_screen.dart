@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show SystemNavigator;
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:main/components/app_page_header.dart';
@@ -30,6 +32,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class HomeScreenState extends State<HomeScreen> {
+  static HomeScreenState? _instance;
   final _pickupController = TextEditingController();
   final _destinationController = TextEditingController();
   final ShipmentService _service = ShipmentService();
@@ -42,6 +45,8 @@ class HomeScreenState extends State<HomeScreen> {
   LatLng? _destinationPoint;
   List<CargoOrderDraft> _activeBookingDrafts = <CargoOrderDraft>[];
   final Set<String> _submittedShipmentIds = <String>{};
+
+  static HomeScreenState? get instance => _instance;
 
   void clearActiveBookingDraft() {
     _activeBookingDrafts.clear();
@@ -65,6 +70,7 @@ class HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _instance = this;
     _selectedTab = widget.initialTab.clamp(0, _tabNames.length - 1);
     if (!widget.isPreview) _loadCustomerName();
     _loadCatalog();
@@ -104,6 +110,7 @@ class HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    if (_instance == this) _instance = null;
     _pickupController.dispose();
     _destinationController.dispose();
     super.dispose();
@@ -471,7 +478,7 @@ class HomeScreenState extends State<HomeScreen> {
       ProfilePage(isActive: _selectedTab == 4, onNavigateToTab: setTab),
     ];
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: AppColors.white,
       body: IndexedStack(index: _selectedTab, children: pages),
       bottomNavigationBar: SafeArea(
@@ -544,6 +551,41 @@ class HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        if (_selectedTab != 0) {
+          setTab(0);
+        } else {
+          _showExitConfirmation();
+        }
+      },
+      child: scaffold,
+    );
+  }
+
+  Future<void> _showExitConfirmation() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Exit Wasla'),
+        content: const Text('Are you sure you want to leave the app?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('No'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      SystemNavigator.pop();
+    }
   }
 }
 

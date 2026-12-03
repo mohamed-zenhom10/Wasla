@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart' as http_testing;
 import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/services/auth_service.dart';
+import 'package:main/theme/app_theme.dart';
 
 void main() {
   setUp(() {
@@ -105,5 +106,40 @@ void main() {
     expect(find.text('Confirm shipment'), findsNothing);
     expect(find.text('Edit draft shipment'), findsNothing);
     expect(find.text('Request new quotes'), findsNothing);
+  });
+
+  testWidgets('delivered shipment status is visible with the unified style', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    AuthService.replaceHttpClientForTesting(
+      http_testing.MockClient((request) async {
+        if (request.url.path == '/api/shipments/12') {
+          return http.Response(
+            jsonEncode({
+              'shipment': {
+                'id': '12',
+                'status': 'delivered',
+                'cargoCategoryId': '1',
+                'cargoDescription': 'Chair',
+                'itemCount': 1,
+                'helpersCount': 0,
+                'pickup': {'address': 'Pickup', 'lat': 30.0, 'lng': 31.0},
+                'dropoff': {'address': 'Dropoff', 'lat': 30.1, 'lng': 31.1},
+              },
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: ShipmentDetailsPage(shipmentId: '12')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delivered'), findsOneWidget);
+    final statusText = tester.widget<Text>(find.text('Delivered'));
+    expect(statusText.style, AppTypography.headingSm);
   });
 }

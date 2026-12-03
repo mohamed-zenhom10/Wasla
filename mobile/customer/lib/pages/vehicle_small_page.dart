@@ -3,7 +3,7 @@ import 'package:main/components/main_button.dart';
 import 'package:main/components/second_button.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/pages/shipment_details_page.dart';
-import 'package:main/pages/your_activity_page.dart';
+import 'package:main/screens/home_screen.dart';
 import 'package:main/services/cargo_order_service.dart';
 import 'package:main/services/language_service.dart';
 import 'package:main/services/shipment_service.dart';
@@ -58,6 +58,18 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
         return;
       }
     }
+  }
+
+  void _viewTrips() {
+    final navigator = Navigator.of(context);
+    final homeState = HomeScreenState.instance;
+    if (homeState == null) {
+      navigator.pop();
+      return;
+    }
+    final homeRoute = ModalRoute.of(homeState.context);
+    navigator.popUntil((route) => route == homeRoute);
+    homeState.setTab(1);
   }
 
   bool _isAiRecommended(ShipmentQuote quote) =>
@@ -282,11 +294,7 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                     const SizedBox(height: 8),
                     WaslaButtonTwo(
                       text: 'View trips',
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => YourActivityPage(),
-                        ),
-                      ),
+                      onPressed: _viewTrips,
                     ),
                   ],
                 ),

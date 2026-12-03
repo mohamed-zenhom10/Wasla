@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:isolate';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as image;
@@ -23,11 +21,11 @@ const int _maxCargoPhotoDimension = 1600;
 const int _cargoPhotoQuality = 85;
 const String _bundledGeminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 
-List<int> _compressCargoPhotoBytesSync(List<int> input, String contentType) {
+Uint8List? _compressCargoPhotoBytesSync(List<int> input, String contentType) {
   try {
     final decoded = image.decodeImage(Uint8List.fromList(input));
     if (decoded == null) {
-      return Uint8List.fromList(input);
+      return null;
     }
     var resized = decoded;
     final longestSide = decoded.width >= decoded.height
@@ -41,28 +39,23 @@ List<int> _compressCargoPhotoBytesSync(List<int> input, String contentType) {
         height: (decoded.height * scale).round(),
       );
     }
-    final encoded = contentType == 'image/png'
-        ? image.encodePng(resized)
-        : contentType == 'image/jpeg'
-        ? image.encodeJpg(resized, quality: _cargoPhotoQuality)
-        : Uint8List.fromList(input);
-    return encoded;
-  } catch (_) {
+    if (contentType == 'image/png') {
+      return image.encodePng(resized);
+    }
+    if (contentType == 'image/jpeg') {
+      return image.encodeJpg(resized, quality: _cargoPhotoQuality);
+    }
     return Uint8List.fromList(input);
+  } catch (_) {
+    return null;
   }
 }
 
-Future<Uint8List> _compressCargoPhotoBytesAsync(
+Future<Uint8List?> _compressCargoPhotoBytesAsync(
   Uint8List bytes,
   String contentType,
 ) async {
-  if (kIsWeb) {
-    return Uint8List.fromList(_compressCargoPhotoBytesSync(bytes, contentType));
-  }
-  final compressed = await Isolate.run<List<int>>(
-    () => _compressCargoPhotoBytesSync(bytes, contentType),
-  );
-  return Uint8List.fromList(compressed);
+  return _compressCargoPhotoBytesSync(bytes, contentType);
 }
 
 class CaptureCargoPage extends StatefulWidget {
@@ -169,6 +162,13 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
         Uint8List.fromList(bytes),
         contentType,
       );
+      if (compressedBytes == null) {
+        _showError(
+          'This image could not be processed. Please use a valid JPEG, PNG, or WebP image.',
+          field: 'photos',
+        );
+        return;
+      }
       if (compressedBytes.isEmpty ||
           compressedBytes.length > _maxCargoPhotoBytes) {
         _showError('Each photo must be smaller than 5 MB.', field: 'photos');
@@ -533,6 +533,11 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
             style: AppTypography.bodySm,
           ),
           const SizedBox(height: 16),
+          Text(
+            '$_photoCount / 10 photos',
+            style: AppTypography.bodySm,
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _isSubmitting || _photoCount >= 10
                 ? null
@@ -550,7 +555,7 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
                 ? null
                 : () => _capturePhoto(source: ImageSource.camera),
             icon: const Icon(Icons.add_a_photo_outlined),
-            label: const Text('Take a photo'),
+            label: const Text('Take Photo'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -599,8 +604,10 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
               _uploadedPhotoCard(photo),
           ],
           const SizedBox(height: 12),
-          const Text(
-            'You can upload up to 10 photos.',
+          Text(
+            _photoCount >= 10
+                ? 'Photo limit reached (10 / 10 photos)'
+                : 'You can upload up to 10 photos.',
             style: TextStyle(color: AppColors.darkGreen, fontSize: 12),
           ),
           if (_errorMessage != null) ...[
