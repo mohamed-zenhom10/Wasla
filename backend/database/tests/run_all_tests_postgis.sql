@@ -438,8 +438,7 @@ CREATE TABLE shipment_groups (
     pickup_location    GEOGRAPHY(POINT, 4326) NOT NULL,
     pickup_notes       TEXT,
     helpers_count      SMALLINT NOT NULL DEFAULT 0 CHECK (helpers_count BETWEEN 0 AND 20),
-    dispatch_radius_m  INTEGER NOT NULL DEFAULT 5000
-                       CHECK (dispatch_radius_m BETWEEN 5000 AND 30000 AND dispatch_radius_m % 5000 = 0),
+    dispatch_radius_m  INTEGER NOT NULL DEFAULT 5000 CHECK (dispatch_radius_m > 0),
     dispatch_radius_updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_shipment_groups_id_customer UNIQUE (id, customer_id)
@@ -470,8 +469,7 @@ CREATE TABLE shipments (
     pickup_window_start         TIMESTAMPTZ NOT NULL,
     pickup_window_end           TIMESTAMPTZ NOT NULL,
     search_started_at           TIMESTAMPTZ,
-    dispatch_radius_m           INTEGER NOT NULL DEFAULT 5000
-                                CHECK (dispatch_radius_m BETWEEN 5000 AND 30000 AND dispatch_radius_m % 5000 = 0),
+    dispatch_radius_m           INTEGER NOT NULL DEFAULT 5000 CHECK (dispatch_radius_m > 0),
     dispatch_radius_updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     route_distance_m            INTEGER CHECK (route_distance_m > 0),
     route_duration_s            INTEGER CHECK (route_duration_s > 0),
@@ -1983,18 +1981,26 @@ CREATE TRIGGER trg_shipments_guard BEFORE INSERT OR UPDATE ON shipments
 CREATE FUNCTION shipments_dispatch_radius_reset() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.status = 'searching_driver' AND OLD.status <> 'searching_driver' THEN
-        NEW.dispatch_radius_m := 5000;
+        NEW.dispatch_radius_m := (SELECT least(5000, dispatch_radius_m) FROM platform_settings);
         NEW.dispatch_radius_updated_at := now();
-        IF NEW.group_id IS NOT NULL THEN
-            UPDATE shipment_groups
-            SET dispatch_radius_m = 5000, dispatch_radius_updated_at = now()
-            WHERE id = NEW.group_id;
-        END IF;
     END IF;
     RETURN NEW;
 END$$;
 CREATE TRIGGER trg_shipments_dispatch_radius_reset BEFORE UPDATE OF status ON shipments
     FOR EACH ROW EXECUTE FUNCTION shipments_dispatch_radius_reset();
+
+CREATE FUNCTION shipment_groups_dispatch_radius_reset() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE shipment_groups
+    SET dispatch_radius_m = (SELECT least(5000, dispatch_radius_m) FROM platform_settings),
+        dispatch_radius_updated_at = now()
+    WHERE id = NEW.group_id;
+    RETURN NULL;
+END$$;
+CREATE TRIGGER trg_shipments_group_radius_reset AFTER UPDATE OF status ON shipments
+    FOR EACH ROW
+    WHEN (NEW.group_id IS NOT NULL AND NEW.status = 'searching_driver' AND OLD.status <> 'searching_driver')
+    EXECUTE FUNCTION shipment_groups_dispatch_radius_reset();
 
 CREATE FUNCTION shipment_cargo_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -5082,9 +5088,14 @@ SELECT t.sys();
 SELECT t.set('r4s9', t.ready_shipment(t.get('r4c'), 'wallet', 300));
 SELECT t.eq('driver dispatch starts at 5 km',
     (SELECT dispatch_radius_m::text FROM shipments WHERE id = t.get('r4s9')), '5000');
-SELECT t.err('dispatch radius only accepts 5 km steps up to 30 km',
-    $q$ UPDATE shipments SET dispatch_radius_m = 7000 WHERE id = t.get('r4s9') $q$,
+SELECT t.err('dispatch radius must be positive',
+    $q$ UPDATE shipments SET dispatch_radius_m = 0 WHERE id = t.get('r4s9') $q$,
     'shipments_dispatch_radius_m_check');
+SELECT t.ok('admin sets the max dispatch radius to 3 km', $q$ UPDATE platform_settings SET dispatch_radius_m = 3000$q$);
+SELECT t.set('r4rad', t.ready_shipment(t.get('r4c'), 'wallet', 300));
+SELECT t.eq('a search never starts wider than the admin max',
+    (SELECT dispatch_radius_m::text FROM shipments WHERE id = t.get('r4rad')), '3000');
+SELECT t.ok('restore the max dispatch radius', $q$ UPDATE platform_settings SET dispatch_radius_m = 10000$q$);
 SELECT t.eq('no offer yet = search not started', (SELECT (search_started_at IS NULL)::text FROM shipments WHERE id = t.get('r4s9')), 'true');
 SELECT t.ok('backend cannot set the search start by hand (ignored)', $q$ UPDATE shipments SET search_started_at = now() - interval '1 day' WHERE id = t.get('r4s9')$q$);
 SELECT t.eq('still empty', (SELECT (search_started_at IS NULL)::text FROM shipments WHERE id = t.get('r4s9')), 'true');
@@ -5600,8 +5611,8 @@ SELECT t.eq('both group trips and shipments cancelled',
 
 SELECT count(*) FILTER(WHERE ok) AS passed,count(*) FILTER(WHERE NOT ok) AS failed,count(*) AS total FROM t.results;
 SELECT n,name,detail FROM t.results WHERE NOT ok ORDER BY n;
-DO $$ BEGIN IF (SELECT count(*) FROM t.results)<>575 OR EXISTS(SELECT 1 FROM t.results WHERE NOT ok)
- THEN RAISE EXCEPTION 'BASELINE_FAILED: expected 575 passed and 0 failed'; END IF; END$$;
+DO $$ BEGIN IF (SELECT count(*) FROM t.results)<>584 OR EXISTS(SELECT 1 FROM t.results WHERE NOT ok)
+ THEN RAISE EXCEPTION 'BASELINE_FAILED: expected 584 passed and 0 failed'; END IF; END$$;
 \set ON_ERROR_STOP on
 \encoding UTF8
 \pset pager off
@@ -5621,8 +5632,8 @@ BEGIN
     IF to_regclass('t.results') IS NULL OR to_regprocedure('t.mk_group(bigint,integer)') IS NULL THEN
         RAISE EXCEPTION 'Original test helpers are missing. Run the original test suite first.';
     END IF;
-    IF (SELECT count(*) FROM t.results) <> 575 OR EXISTS (SELECT 1 FROM t.results WHERE NOT ok) THEN
-        RAISE EXCEPTION 'Expected the baseline: 575 passed and 0 failed.';
+    IF (SELECT count(*) FROM t.results) <> 584 OR EXISTS (SELECT 1 FROM t.results WHERE NOT ok) THEN
+        RAISE EXCEPTION 'Expected the baseline: 584 passed and 0 failed.';
     END IF;
 END$$;
 
@@ -6156,4 +6167,4 @@ DO $$ BEGIN RAISE EXCEPTION 'UNIFIED_CHECKS_FAILED: inspect the case results abo
 
 CREATE TABLE t.unified_validation (version text PRIMARY KEY, checked_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO t.unified_validation(version) VALUES ('1.0');
-\echo UNIFIED_FUNCTIONAL_COMPLETE - baseline 575 + review 22 + unified 24. Concurrency separate.
+\echo UNIFIED_FUNCTIONAL_COMPLETE - baseline 584 + review 22 + unified 24. Concurrency separate.

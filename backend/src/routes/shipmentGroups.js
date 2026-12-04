@@ -202,10 +202,6 @@ router.post('/:id/withdraw-price', async (req, res) => {
 router.post('/:id/request', async (req, res) => {
   await change(req, async (client, locked) => {
     await requestGroup(client, locked, req.user.id);
-    await client.query(
-      'UPDATE shipment_groups SET dispatch_radius_m = 5000, dispatch_radius_updated_at = now() WHERE id = $1',
-      [locked.id],
-    );
     await makeOffers(client);
   });
   await reply(req, res, req.params.id);

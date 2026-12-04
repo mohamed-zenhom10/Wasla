@@ -429,8 +429,7 @@ CREATE TABLE shipment_groups (
     pickup_location    GEOGRAPHY(POINT, 4326) NOT NULL,
     pickup_notes       TEXT,
     helpers_count      SMALLINT NOT NULL DEFAULT 0 CHECK (helpers_count BETWEEN 0 AND 20),
-    dispatch_radius_m  INTEGER NOT NULL DEFAULT 5000
-                       CHECK (dispatch_radius_m BETWEEN 5000 AND 30000 AND dispatch_radius_m % 5000 = 0),
+    dispatch_radius_m  INTEGER NOT NULL DEFAULT 5000 CHECK (dispatch_radius_m > 0),
     dispatch_radius_updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_shipment_groups_id_customer UNIQUE (id, customer_id)
@@ -461,8 +460,7 @@ CREATE TABLE shipments (
     pickup_window_start         TIMESTAMPTZ NOT NULL,
     pickup_window_end           TIMESTAMPTZ NOT NULL,
     search_started_at           TIMESTAMPTZ,
-    dispatch_radius_m           INTEGER NOT NULL DEFAULT 5000
-                                CHECK (dispatch_radius_m BETWEEN 5000 AND 30000 AND dispatch_radius_m % 5000 = 0),
+    dispatch_radius_m           INTEGER NOT NULL DEFAULT 5000 CHECK (dispatch_radius_m > 0),
     dispatch_radius_updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     route_distance_m            INTEGER CHECK (route_distance_m > 0),
     route_duration_s            INTEGER CHECK (route_duration_s > 0),
@@ -1974,18 +1972,26 @@ CREATE TRIGGER trg_shipments_guard BEFORE INSERT OR UPDATE ON shipments
 CREATE FUNCTION shipments_dispatch_radius_reset() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.status = 'searching_driver' AND OLD.status <> 'searching_driver' THEN
-        NEW.dispatch_radius_m := 5000;
+        NEW.dispatch_radius_m := (SELECT least(5000, dispatch_radius_m) FROM platform_settings);
         NEW.dispatch_radius_updated_at := now();
-        IF NEW.group_id IS NOT NULL THEN
-            UPDATE shipment_groups
-            SET dispatch_radius_m = 5000, dispatch_radius_updated_at = now()
-            WHERE id = NEW.group_id;
-        END IF;
     END IF;
     RETURN NEW;
 END$$;
 CREATE TRIGGER trg_shipments_dispatch_radius_reset BEFORE UPDATE OF status ON shipments
     FOR EACH ROW EXECUTE FUNCTION shipments_dispatch_radius_reset();
+
+CREATE FUNCTION shipment_groups_dispatch_radius_reset() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE shipment_groups
+    SET dispatch_radius_m = (SELECT least(5000, dispatch_radius_m) FROM platform_settings),
+        dispatch_radius_updated_at = now()
+    WHERE id = NEW.group_id;
+    RETURN NULL;
+END$$;
+CREATE TRIGGER trg_shipments_group_radius_reset AFTER UPDATE OF status ON shipments
+    FOR EACH ROW
+    WHEN (NEW.group_id IS NOT NULL AND NEW.status = 'searching_driver' AND OLD.status <> 'searching_driver')
+    EXECUTE FUNCTION shipment_groups_dispatch_radius_reset();
 
 CREATE FUNCTION shipment_cargo_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
