@@ -366,7 +366,8 @@ Call it every 5 seconds on the requests screen. Returns `{ "offers": [ ... ] }`,
 {
   "id": "41", "sentAt": "...", "expiresAt": "...", "secondsLeft": 24, "distanceToPickupM": 3120,
   "testMode": false,
-  "customerName": "Mona Ali", "photos": [{ "id": "18", "url": "https://..." }],
+  "customerName": "Mona Ali", "customerRating": { "average": 4.8, "count": 12 },
+  "photos": [{ "id": "18", "url": "https://..." }],
   "shipmentId": "12", "cargoCategoryId": "1", "sizeOptionId": "3", "cargoDescription": "A sofa and 2 chairs",
   "itemCount": 3, "isFragile": false, "weightKg": 120, "helpersCount": 1,
   "pickup": { "address": "...", "lat": 30.0444, "lng": 31.2357, "notes": "3rd floor" },
@@ -395,7 +396,8 @@ A grouped order (one pickup, many drop-offs) comes as one request with `groupId`
 {
   "id": "52", "groupId": "4", "sentAt": "...", "expiresAt": "...", "secondsLeft": 24, "distanceToPickupM": 3120,
   "testMode": false,
-  "customerName": "Mona Ali", "photos": [{ "id": "18", "url": "https://..." }],
+  "customerName": "Mona Ali", "customerRating": { "average": 4.8, "count": 12 },
+  "photos": [{ "id": "18", "url": "https://..." }],
   "shipmentId": null, "cargoCategoryId": null, "sizeOptionId": null, "cargoDescription": null,
   "itemCount": 3, "isFragile": false, "weightKg": 60, "helpersCount": 1,
   "pickup": { "address": "...", "lat": 30.0444, "lng": 31.2357, "notes": "Gate 2" },
@@ -1139,6 +1141,12 @@ Errors: `ALREADY_REVIEWED` (with `status`), `NOT_FOUND`
 After the delivery the customer rates the driver, and the driver rates the customer. One rating from each side for each shipment. A grouped order is rated once, as one job.
 
 The tags come from `reviewTags` in `GET /catalog`: `customer_to_driver` tags for the customer, `driver_to_customer` tags for the driver.
+
+Each side sees the other's rating as `{ "average": 4.67, "count": 3 }` (`average` is `null` before the first rating):
+
+- The customer: `trip.driver.rating` in `GET /shipments/:id`, and `driver.rating` in `GET /shipment-groups/:id`.
+- The driver: `customerRating` in each request of `GET /driver/offers`, and `customer.rating` in the trip.
+- Everyone: their own `rating` in `GET /me`.
 
 `GET /shipments/:id`, `GET /shipment-groups/:id` and `GET /driver/trips/:id` have:
 

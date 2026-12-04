@@ -2,7 +2,7 @@ import { query } from '../db.js';
 import { AppError } from '../errors.js';
 import { imageUrl } from './storage.js';
 import { POINT_SQL } from './route.js';
-import { reviewInfo } from './reviews.js';
+import { reviewInfo, toRating } from './reviews.js';
 
 export const EXECUTING = ['heading_to_pickup', 'arrived_at_pickup', 'loaded', 'heading_to_dropoff', 'arrived_at_dropoff'];
 export const FINISHED = ['delivered', 'cancelled'];
@@ -27,11 +27,12 @@ export const TRIP_SQL = `SELECT t.id, t.group_id, t.status, t.planned_start_at, 
     (SELECT p.status FROM payments p WHERE p.collected_on_trip_id = t.id) AS cash_status,
     ${JOB_COLUMNS},
     s.recipient_name, s.recipient_phone, cu.full_name AS customer_name, cu.phone AS customer_phone,
-    t.driver_id
+    cr.average_rating AS customer_rating, cr.reviews_count AS customer_reviews, t.driver_id
   FROM trips t
   JOIN shipments s ON s.id = t.shipment_id
   JOIN price_quotes q ON q.id = t.price_quote_id
   JOIN users cu ON cu.id = s.customer_id
+  LEFT JOIN user_ratings cr ON cr.user_id = s.customer_id
   CROSS JOIN platform_settings ps`;
 
 function toPlace(row, prefix) {
@@ -99,7 +100,11 @@ export function toTrip(row) {
     groupId: row.group_id,
     status: row.status,
     ...toJob(row),
-    customer: { name: row.customer_name, phone: live ? row.customer_phone : null },
+    customer: {
+      name: row.customer_name,
+      phone: live ? row.customer_phone : null,
+      rating: toRating(row.customer_rating, row.customer_reviews),
+    },
     recipient: row.recipient_name ? { name: row.recipient_name, phone: live ? row.recipient_phone : null } : null,
     vehicleFit: row.vehicle_fit,
     cashStatus: row.cash_status,
@@ -276,9 +281,11 @@ export async function lockLiveTrip(client, shipmentId) {
 export async function shipmentTrip(shipmentId) {
   const { rows: [row] } = await query(
     `SELECT t.id, t.status, t.driver_id, t.planned_start_at, t.started_at, t.loaded_at, t.delivered_at,
-            u.full_name, u.phone, v.vehicle_type_id, v.plate_number, v.make, v.model, v.color
+            u.full_name, u.phone, v.vehicle_type_id, v.plate_number, v.make, v.model, v.color,
+            r.average_rating, r.reviews_count
      FROM trips t
      JOIN users u ON u.id = t.driver_id
+     LEFT JOIN user_ratings r ON r.user_id = t.driver_id
      JOIN vehicles v ON v.id = t.vehicle_id
      WHERE t.shipment_id = $1 AND t.status <> 'cancelled'`,
     [shipmentId],
@@ -289,7 +296,12 @@ export async function shipmentTrip(shipmentId) {
   return {
     id: row.id,
     status: row.status,
-    driver: { id: row.driver_id, name: row.full_name, phone: row.status === 'delivered' ? null : row.phone },
+    driver: {
+      id: row.driver_id,
+      name: row.full_name,
+      phone: row.status === 'delivered' ? null : row.phone,
+      rating: toRating(row.average_rating, row.reviews_count),
+    },
     vehicle: {
       vehicleTypeId: row.vehicle_type_id,
       plateNumber: row.plate_number,

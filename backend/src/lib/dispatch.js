@@ -3,6 +3,7 @@ import {
 } from './trips.js';
 import config from '../config.js';
 import { imageUrl } from './storage.js';
+import { toRating } from './reviews.js';
 
 const PLANNED_START = `CASE WHEN s.pickup_type = 'now' THEN now() ELSE GREATEST(now(), s.pickup_window_start) END`;
 const PLANNED_END = `${PLANNED_START} + make_interval(secs => COALESCE(s.route_duration_s, 3600)) + interval '60 minutes'`;
@@ -216,6 +217,7 @@ function toOffer(row, baseUrl) {
     secondsLeft: row.seconds_left,
     distanceToPickupM: row.distance_to_pickup_m,
     customerName: row.customer_name,
+    customerRating: toRating(row.average_rating, row.reviews_count),
     photos: photosOf(row, baseUrl),
     ...toJob(row),
   };
@@ -237,6 +239,7 @@ function toGroupOffer(rows, baseUrl) {
     secondsLeft: first.seconds_left,
     distanceToPickupM: first.distance_to_pickup_m,
     customerName: first.customer_name,
+    customerRating: toRating(first.average_rating, first.reviews_count),
     photos: stops.flatMap((stop) => stop.photos),
     shipmentId: null,
     cargoCategoryId: null,
@@ -269,11 +272,13 @@ export async function listOffers(client, driverId, baseUrl) {
   const { rows } = await client.query(
     `SELECT o.id AS offer_id, o.sent_at, o.expires_at, o.distance_to_pickup_m,
             GREATEST(0, ceil(extract(epoch FROM o.expires_at - now())))::int AS seconds_left,
-            cu.full_name AS customer_name, images.shipment_photos, ${JOB_COLUMNS}
+            cu.full_name AS customer_name, cr.average_rating, cr.reviews_count, images.shipment_photos,
+            ${JOB_COLUMNS}
      FROM dispatch_offers o
      JOIN shipments s ON s.id = o.shipment_id
      JOIN price_quotes q ON q.id = o.price_quote_id
      JOIN users cu ON cu.id = s.customer_id
+     LEFT JOIN user_ratings cr ON cr.user_id = cu.id
      LEFT JOIN LATERAL (
        SELECT json_agg(json_build_object('id', i.id, 'storageKey', i.storage_key) ORDER BY i.id) AS shipment_photos
        FROM shipment_item_images i WHERE i.shipment_id = s.id
@@ -285,13 +290,15 @@ export async function listOffers(client, driverId, baseUrl) {
   const { rows: grouped } = await client.query(
     `SELECT o.id AS offer_id, o.group_id, o.sent_at, o.expires_at, o.distance_to_pickup_m,
             GREATEST(0, ceil(extract(epoch FROM o.expires_at - now())))::int AS seconds_left,
-            cu.full_name AS customer_name, images.shipment_photos, ${JOB_COLUMNS}, ${GROUP_TOTALS},
+            cu.full_name AS customer_name, cr.average_rating, cr.reviews_count, images.shipment_photos,
+            ${JOB_COLUMNS}, ${GROUP_TOTALS},
             bool_and(s.status = 'searching_driver') OVER w AS searching
      FROM dispatch_offers o
      JOIN shipments s ON s.group_id = o.group_id AND s.status <> 'cancelled'
      JOIN price_quotes q ON q.shipment_id = s.id AND q.status = 'accepted'
      JOIN shipment_groups g ON g.id = o.group_id
      JOIN users cu ON cu.id = g.customer_id
+     LEFT JOIN user_ratings cr ON cr.user_id = cu.id
      LEFT JOIN LATERAL (
        SELECT json_agg(json_build_object('id', i.id, 'storageKey', i.storage_key) ORDER BY i.id) AS shipment_photos
        FROM shipment_item_images i WHERE i.shipment_id = s.id

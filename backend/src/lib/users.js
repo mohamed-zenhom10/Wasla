@@ -1,4 +1,5 @@
 import { query } from '../db.js';
+import { toRating } from './reviews.js';
 
 export async function loadProfile(userId) {
   const { rows: [user] } = await query(
@@ -9,8 +10,10 @@ export async function loadProfile(userId) {
             NOT accepted_latest_policies(u.id) AND EXISTS (
               SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
               WHERE ur.user_id = u.id AND r.code IN ('customer', 'driver')
-            ) AS needs_policy_acceptance
+            ) AS needs_policy_acceptance,
+            ur.average_rating, ur.reviews_count
      FROM users u
+     LEFT JOIN user_ratings ur ON ur.user_id = u.id
      WHERE u.id = $1`,
     [userId],
   );
@@ -24,5 +27,6 @@ export async function loadProfile(userId) {
     emailVerified: user.email_verified,
     roles: user.roles,
     needsPolicyAcceptance: user.needs_policy_acceptance,
+    rating: toRating(user.average_rating, user.reviews_count),
   };
 }
