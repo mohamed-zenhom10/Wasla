@@ -378,13 +378,13 @@ Call it every 5 seconds on the requests screen. Returns `{ "offers": [ ... ] }`,
 }
 ```
 
-- Dispatch starts at 5 km and expands by 5 km up to 30 km. If no offer is pending, the next radius opens after 3 seconds; a pending offer keeps the current radius open until it is answered or its 30-second timer expires. A declined driver is not sent the same shipment again.
-- A driver gets a request when he is online, within the current dispatch radius of the pickup, his vehicle is the type the customer chose, it can carry the weight, and he can bring the helpers.
-- `testMode` is true only when the backend's isolated test dispatch mode is explicitly enabled. In that mode, distance, vehicle type, payload, and helper-capacity checks are bypassed; driver availability and safety checks remain. Database update `004_test_dispatch_mode.sql` is required for accepting and starting these trips. Never enable it on a production backend.
+- The search starts at 5 km from the pickup and grows by 5 km up to `dispatchRadiusM` (10 km). It grows when no request is waiting for an answer for 3 seconds, so the nearest drivers get it first.
+- A driver gets a request when he is online, within that distance, his vehicle is the type the customer chose, it can carry the weight, and he can bring the helpers.
+- `testMode` is true only when the server runs with `DISPATCH_TEST_MODE=true`. Then distance, vehicle type, weight and helpers are not checked. It is for testing only.
 - `secondsLeft` is for the countdown. When it ends the request is closed, and while the shipment still needs a driver it comes back in the list with a new `id`. A declined request does not come back.
 - `driverEarning` is what the driver keeps. `cashToCollect` is the cash he takes from the customer, `0.00` when the customer pays by wallet.
 - The list is empty when the driver is offline or cannot work now (see `blockers` in `GET /driver/status`).
-- `customerName` and `photos` are included with the offer. Photo URLs expire after one hour. The customer's phone number is only available after accepting, in the trip.
+- `customerName` and the cargo `photos` come with the request (a photo link works for one hour). The phone comes after accepting, in the trip.
 - `groupId` is null for a shipment. See below for a grouped order.
 
 #### A grouped order in the list
@@ -749,9 +749,9 @@ For the trip screen. Call it every 10 seconds after a driver accepts. It is smal
 }
 ```
 
-- `driverLocation` is available after a driver accepts, using the driver's current position while assigned and the trip's recorded GPS points while moving. Before acceptance and after delivery it is null.
-- `signal` is `live`, or `lost` when the last location is older than `locationStaleSeconds` (2 minutes). Show the last location with a "no signal" note. It is null before a driver accepts and after delivery.
-- `nextStop` is `pickup` before the shipment is loaded and `dropoff` after loading. `distanceToNextStopM` is a straight line, not the road.
+- `driverLocation`: for a pickup `now` it is there from accepting. For a `scheduled` pickup it is there from `start`, so the customer does not see the driver days before. It is null before that and after the delivery.
+- `signal` is `live`, or `lost` when the last location is older than `locationStaleSeconds` (2 minutes). Show the last location with a "no signal" note. It is null when `driverLocation` is null.
+- `nextStop` is `pickup` or `dropoff`, null when `driverLocation` is null. `distanceToNextStopM` is a straight line, not the road.
 - `tripId` and `tripStatus` are null before a driver accepts.
 
 Errors: `NOT_FOUND`
@@ -823,9 +823,9 @@ Errors: `CANCEL_FEE` (with `fee`), `CARGO_LOADED`, `WRONG_STATUS`
 
 ### POST /ai/cargo/analyze (customer)
 
-Send the image bytes directly as the request body with `Content-Type: image/jpeg`, `image/png`, or `image/webp` (maximum 5 MB). The endpoint requires a customer access token and is limited to 10 requests per minute per customer.
+Send the photo itself as the body with `Content-Type: image/jpeg`, `image/png` or `image/webp` (5 MB at most). At most 10 photos a minute for each customer.
 
-Returns estimated cargo items and one recommended vehicle type for the whole shipment. Dimensions are in centimeters and weight ranges are in kilograms; estimates are not physical measurements. When readable, package/product label dimensions and text are included with their source. `disassembled_dimensions_cm` describes the largest part after disassembly; `packed_dimensions_cm` describes the practical loading envelope after arranging the item or its parts. `packed_space_m3` is the estimated range per item, including reasonable packing gaps; multiply its limits by `quantity` to estimate total shipment space.
+Returns the items the AI sees in the photo and one vehicle type for the whole shipment. Sizes are in cm and weights in kg. They are estimates to help the customer, the price does not use them. `packed_space_m3` is for one item, multiply it by `quantity`.
 
 ```json
 {
@@ -851,7 +851,7 @@ Returns estimated cargo items and one recommended vehicle type for the whole shi
 }
 ```
 
-The backend must have `GEMINI_API_KEY` configured. Errors include `AI_NOT_CONFIGURED`, `AI_TIMEOUT`, `AI_PROVIDER_ERROR`, `NO_CARGO_DETECTED`, and `TOO_MANY_REQUESTS`.
+Errors: `UNSUPPORTED_IMAGE` (415), `INVALID_IMAGE`, `NO_CARGO_DETECTED` (422), `TOO_MANY_REQUESTS`, `AI_NOT_CONFIGURED` (503, the server has no `GEMINI_API_KEY`), `AI_TIMEOUT` (504), `AI_PROVIDER_ERROR`, `AI_PROVIDER_UNAVAILABLE` and `AI_INVALID_RESPONSE` (502, try again)
 
 ## Grouped orders
 
@@ -1014,8 +1014,8 @@ Where the driver is, for the whole order. Call it every 10 to 15 seconds while t
 }
 ```
 
-- `signal` and `driverLocation` are the same as in `GET /shipments/:id/tracking`, null when the driver is not moving.
-- For each drop-off: `nextStop` is `pickup` (the driver is going to the pickup) or `dropoff` (going to this drop-off), and `distanceToNextStopM` is the straight distance to it. Both are null before the driver starts and after delivery.
+- `signal` and `driverLocation` follow the same rule as `GET /shipments/:id/tracking` (from accepting for `now`, from `start` for `scheduled`).
+- For each drop-off: `nextStop` is `pickup` (the driver is going to the pickup) or `dropoff` (going to this drop-off), and `distanceToNextStopM` is the straight distance to it. Both are null when there is no driver location and after delivery.
 
 ### POST /shipment-groups/:id/cancel
 
@@ -1199,9 +1199,7 @@ Map libraries give this format directly. Lines that cross each other are refused
 - `GET /admin/settings`
 - `PATCH /admin/settings`: any of the settings
 
-`dispatchRadiusM` is retained for compatibility with existing settings clients.
-Driver dispatch now uses the per-shipment 5 km to 30 km expansion policy
-described under `GET /driver/offers`.
+`dispatchRadiusM` is the farthest a request can reach. The search starts at 5 km and grows up to it (see `GET /driver/offers`).
 
 ```json
 {

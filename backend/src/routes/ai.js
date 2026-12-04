@@ -61,11 +61,10 @@ router.post('/cargo/analyze', analyzeLimit, imageBody, async (req, res) => {
     const url = new URL(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`,
     );
-    url.searchParams.set('key', config.geminiApiKey);
     upstream = await fetch(url, {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiApiKey },
       body: JSON.stringify({
         contents: [{
           parts: [
