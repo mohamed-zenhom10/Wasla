@@ -3,7 +3,7 @@ import { query, withTransaction } from '../../db.js';
 import { AppError } from '../../errors.js';
 import { cleanId, cleanChoice, cleanInteger, cleanText } from '../../lib/validate.js';
 import { bodyOf } from '../../lib/fields.js';
-import { sendNotice } from '../../lib/mailer.js';
+import { notifyAccount } from '../../lib/notifications.js';
 import { cleanReference } from '../../lib/wallet.js';
 import {
   WITHDRAWAL_SQL, PAGE_SIZE, TRANSFER_STATUSES, toTransfer, listTransfers, lockTransferRequest,
@@ -26,13 +26,7 @@ async function withdrawalView(id) {
 }
 
 async function notify(item, kind, params) {
-  const { rows: [user] } = await query(
-    'SELECT email, preferred_language FROM users WHERE id = $1',
-    [item.customer.id],
-  );
-  if (user && user.email) {
-    await sendNotice(user.email, user.preferred_language, kind, { amount: item.amount, ...params });
-  }
+  await notifyAccount(item.customer.id, kind, { amount: item.amount, ...params }, { withdrawalId: item.id });
 }
 
 router.get('/', async (req, res) => {

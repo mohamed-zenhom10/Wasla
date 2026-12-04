@@ -127,7 +127,7 @@ const NOTICES = {
         + 'Upload a new photo in the app, the rest of your application is saved.',
     ],
   },
-  payout_rejected: {
+  payout_account_rejected: {
     ar: (p) => [
       'حساب التحويل اترفض',
       `مقدرناش نقبل حساب التحويل بتاعك لأن ${REJECTION_TEXT[p.code][0]}. ${p.reason}\nضيف حساب تاني من التطبيق.`,
@@ -136,6 +136,10 @@ const NOTICES = {
       'Your payout account was rejected',
       `Your payout account was rejected because ${REJECTION_TEXT[p.code][1]}. ${p.reason}\nAdd another account in the app.`,
     ],
+  },
+  topup_verified: {
+    ar: (p) => ['محفظتك اتشحنت', `أكدنا شحن محفظتك بمبلغ ${p.amount} جنيه، والمبلغ بقى متاح.`],
+    en: (p) => ['Your wallet was topped up', `We confirmed your wallet top-up of ${p.amount} EGP, it is available now.`],
   },
   topup_rejected: {
     ar: (p) => [
@@ -148,6 +152,10 @@ const NOTICES = {
       `We could not confirm your wallet top-up of ${p.amount} EGP. Reason: ${p.reason}\n`
         + 'If you did make the transfer, send a new request in the app with a clearer receipt.',
     ],
+  },
+  settlement_verified: {
+    ar: (p) => ['سداد المديونية اتأكد', `أكدنا سداد ${p.amount} جنيه من مديونيتك.`],
+    en: (p) => ['Your debt payment was confirmed', `We confirmed your debt payment of ${p.amount} EGP.`],
   },
   settlement_rejected: {
     ar: (p) => [
@@ -211,9 +219,16 @@ function escapeHtml(text) {
   return text.replace(/[&<>"']/g, (c) => HTML_CHARS[c]);
 }
 
+export function noticeText(kind, language, params = {}) {
+  if (!NOTICES[kind]) {
+    throw new Error(`Unknown notice ${kind}`);
+  }
+  return NOTICES[kind][language === 'en' ? 'en' : 'ar'](params);
+}
+
 export async function sendNotice(email, language, kind, params = {}) {
   const lang = language === 'en' ? 'en' : 'ar';
-  const [subject, text] = NOTICES[kind][lang](params);
+  const [subject, text] = noticeText(kind, lang, params);
 
   if (!config.mail.brevoKey && !transporter) {
     console.log(`Notice for ${email} (${kind})`);

@@ -3,7 +3,7 @@ import { query, withTransaction } from '../../db.js';
 import { AppError } from '../../errors.js';
 import { cleanId, cleanChoice, cleanInteger, cleanText } from '../../lib/validate.js';
 import { bodyOf } from '../../lib/fields.js';
-import { sendNotice } from '../../lib/mailer.js';
+import { notifyAccount } from '../../lib/notifications.js';
 import {
   TOPUP_SQL, TOPUP_STATUSES, cleanReference, lockTransfer, toTopup,
 } from '../../lib/wallet.js';
@@ -79,7 +79,9 @@ router.post('/:id/verify', async (req, res) => {
       [id, reference],
     );
   });
-  res.json({ topup: await topupView(req, id) });
+  const topup = await topupView(req, id);
+  await notifyAccount(topup.customer.id, 'topup_verified', { amount: topup.amount }, { topupId: topup.id });
+  res.json({ topup });
 });
 
 router.post('/:id/reject', async (req, res) => {
@@ -94,13 +96,7 @@ router.post('/:id/reject', async (req, res) => {
   });
 
   const topup = await topupView(req, id);
-  const { rows: [user] } = await query(
-    'SELECT email, preferred_language FROM users WHERE id = $1',
-    [topup.customer.id],
-  );
-  if (user && user.email) {
-    await sendNotice(user.email, user.preferred_language, 'topup_rejected', { amount: topup.amount, reason });
-  }
+  await notifyAccount(topup.customer.id, 'topup_rejected', { amount: topup.amount, reason }, { topupId: topup.id });
   res.json({ topup });
 });
 

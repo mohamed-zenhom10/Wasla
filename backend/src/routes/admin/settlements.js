@@ -3,7 +3,7 @@ import { query, withTransaction } from '../../db.js';
 import { AppError } from '../../errors.js';
 import { cleanId, cleanChoice, cleanInteger, cleanText } from '../../lib/validate.js';
 import { bodyOf } from '../../lib/fields.js';
-import { sendNotice } from '../../lib/mailer.js';
+import { notifyAccount } from '../../lib/notifications.js';
 import {
   SETTLEMENT_SQL, TOPUP_STATUSES, cleanReference, lockTransfer, toSettlement,
 } from '../../lib/wallet.js';
@@ -82,7 +82,10 @@ router.post('/:id/verify', async (req, res) => {
       [id, reference],
     );
   });
-  res.json({ settlement: await settlementView(req, id) });
+  const settlement = await settlementView(req, id);
+  await notifyAccount(settlement.driver.id, 'settlement_verified', { amount: settlement.amount },
+    { settlementId: settlement.id });
+  res.json({ settlement });
 });
 
 router.post('/:id/reject', async (req, res) => {
@@ -97,13 +100,8 @@ router.post('/:id/reject', async (req, res) => {
   });
 
   const settlement = await settlementView(req, id);
-  const { rows: [user] } = await query(
-    'SELECT email, preferred_language FROM users WHERE id = $1',
-    [settlement.driver.id],
-  );
-  if (user && user.email) {
-    await sendNotice(user.email, user.preferred_language, 'settlement_rejected', { amount: settlement.amount, reason });
-  }
+  await notifyAccount(settlement.driver.id, 'settlement_rejected', { amount: settlement.amount, reason },
+    { settlementId: settlement.id });
   res.json({ settlement });
 });
 

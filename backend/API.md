@@ -1159,8 +1159,17 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 | `no_driver_found` | customer | nobody accepted in time and the request was cancelled |
 | `trip_cancelled_by_customer` | driver | the customer cancelled |
 | `trip_cancelled_by_admin` | driver | the admin cancelled the trip |
+| `topup_verified` / `topup_rejected` | customer | the admin checked a wallet top-up (`data.topupId`) |
+| `withdrawal_paid` / `withdrawal_rejected` | customer | the admin handled a withdrawal (`data.withdrawalId`) |
+| `settlement_verified` / `settlement_rejected` | driver | the admin checked a debt payment (`data.settlementId`) |
+| `payout_paid` / `payout_rejected` | driver | the admin handled an earnings transfer (`data.payoutId`) |
+| `driver_approved` / `driver_rejected` | driver | the admin reviewed the application |
+| `document_rejected` | driver | the admin rejected a photo (`data.documentType`) |
+| `payout_account_rejected` | customer or driver | the admin rejected the payout account (`data.payoutAccountId`) |
 
 In a grouped order the steps before the drop-offs come once for the whole order (`data.shipmentId` is `null`), and `driver_at_dropoff` and `delivered` come for each drop-off.
+
+The wallet and account ones are also sent by email.
 
 ### GET /me/notifications?page=1
 

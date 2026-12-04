@@ -6,7 +6,7 @@ import {
 } from '../../lib/validate.js';
 import { bodyOf, readReason, readFields } from '../../lib/fields.js';
 import { cleanDate, loadApplication, approvalMissing } from '../../lib/driver.js';
-import { sendNotice } from '../../lib/mailer.js';
+import { notifyAccount } from '../../lib/notifications.js';
 import { ratingOf, lastReviewsOf } from '../../lib/reviews.js';
 
 const router = Router();
@@ -51,13 +51,6 @@ async function driverView(req, userId) {
     },
     application: await loadApplication(userId, baseUrl(req), true),
   };
-}
-
-async function notify(userId, kind, params) {
-  const { rows: [user] } = await query('SELECT email, preferred_language FROM users WHERE id = $1', [userId]);
-  if (user && user.email) {
-    await sendNotice(user.email, user.preferred_language, kind, params);
-  }
 }
 
 async function lockDriver(client, userId) {
@@ -225,9 +218,9 @@ function reviewDocument(table) {
     });
 
     if (values.review_status === 'rejected') {
-      await notify(driverId, 'document_rejected', {
+      await notifyAccount(driverId, 'document_rejected', {
         type: values.type, code: values.rejection_code, reason: values.rejection_reason,
-      });
+      }, { documentType: values.type });
     }
     res.json(await driverView(req, driverId));
   };
@@ -278,7 +271,7 @@ router.post('/drivers/:id/approve', async (req, res) => {
     );
     await client.query('UPDATE driver_profiles SET active_vehicle_id = $2 WHERE user_id = $1', [id, vehicle.id]);
   });
-  await notify(id, 'driver_approved');
+  await notifyAccount(id, 'driver_approved');
   res.json(await driverView(req, id));
 });
 
@@ -296,7 +289,7 @@ router.post('/drivers/:id/reject', async (req, res) => {
       [id, reason],
     );
   });
-  await notify(id, 'driver_rejected', { reason });
+  await notifyAccount(id, 'driver_rejected', { reason });
   res.json(await driverView(req, id));
 });
 
@@ -462,7 +455,8 @@ router.post('/payout-accounts/:id/review', async (req, res) => {
   });
 
   if (rejecting) {
-    await notify(account.user_id, 'payout_rejected', { code: values.rejection_code, reason: values.rejection_reason });
+    await notifyAccount(account.user_id, 'payout_account_rejected',
+      { code: values.rejection_code, reason: values.rejection_reason }, { payoutAccountId: id });
   }
   res.json({ payoutAccount: toAccount(account) });
 });

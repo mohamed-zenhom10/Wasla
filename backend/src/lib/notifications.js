@@ -1,3 +1,6 @@
+import { query } from '../db.js';
+import { noticeText, sendNotice } from './mailer.js';
+
 const ref = {
   ar: (p) => (p.groupId ? `طلبك المجمّع رقم ${p.groupId}` : `شحنتك رقم ${p.shipmentId}`),
   en: (p) => (p.groupId ? `your grouped order #${p.groupId}` : `your shipment #${p.shipmentId}`),
@@ -67,20 +70,35 @@ export function toNotification(row) {
   };
 }
 
-export async function notifyUser(db, userId, type, params = {}, data = {}) {
-  const { rows: [user] } = await db.query('SELECT preferred_language FROM users WHERE id = $1', [userId]);
-  if (!user) {
-    return;
-  }
-  const text = TEXTS[type];
-  if (!text) {
-    throw new Error(`Unknown notification type ${type}`);
-  }
-  const [title, body] = text[user.preferred_language === 'en' ? 'en' : 'ar'](params);
+async function save(db, userId, language, type, params, data) {
+  const lang = language === 'en' ? 'en' : 'ar';
+  const [title, body] = TEXTS[type] ? TEXTS[type][lang](params) : noticeText(type, lang, params);
   await db.query(
     'INSERT INTO notifications (user_id, type, title, body, data) VALUES ($1, $2, $3, $4, $5::jsonb)',
     [userId, type, title, body, JSON.stringify(data)],
   );
+}
+
+export async function notifyUser(db, userId, type, params = {}, data = {}) {
+  const { rows: [user] } = await db.query('SELECT preferred_language FROM users WHERE id = $1', [userId]);
+  if (user) {
+    await save(db, userId, user.preferred_language, type, params, data);
+  }
+}
+
+export async function notifyAccount(userId, type, params = {}, data = {}) {
+  const { rows: [user] } = await query('SELECT email, preferred_language FROM users WHERE id = $1', [userId]);
+  if (!user) {
+    return;
+  }
+  try {
+    await save({ query }, userId, user.preferred_language, type, params, data);
+  } catch (err) {
+    console.error(`Notification failed (${type}):`, err.message);
+  }
+  if (user.email) {
+    await sendNotice(user.email, user.preferred_language, type, params);
+  }
 }
 
 export async function notifyTrip(db, tripId, type) {

@@ -3,7 +3,7 @@ import { query, withTransaction } from '../../db.js';
 import { AppError } from '../../errors.js';
 import { cleanId, cleanChoice, cleanInteger, cleanText, cleanRef } from '../../lib/validate.js';
 import { bodyOf } from '../../lib/fields.js';
-import { sendNotice } from '../../lib/mailer.js';
+import { notifyAccount } from '../../lib/notifications.js';
 import { cleanReference } from '../../lib/wallet.js';
 import {
   PAYOUT_SQL, PAGE_SIZE, TRANSFER_STATUSES, toTransfer, listTransfers, lockTransferRequest, createPayouts,
@@ -26,13 +26,7 @@ async function payoutView(id) {
 }
 
 async function notify(item, kind, params) {
-  const { rows: [user] } = await query(
-    'SELECT email, preferred_language FROM users WHERE id = $1',
-    [item.driver.id],
-  );
-  if (user && user.email) {
-    await sendNotice(user.email, user.preferred_language, kind, { amount: item.amount, ...params });
-  }
+  await notifyAccount(item.driver.id, kind, { amount: item.amount, ...params }, { payoutId: item.id });
 }
 
 router.get('/', async (req, res) => {
