@@ -211,7 +211,7 @@ const TO_PICKUP = ['heading_to_pickup', 'arrived_at_pickup'];
 
 export async function loadTracking(shipmentId) {
   const { rows: [row] } = await query(
-    `SELECT s.status AS shipment_status, t.id AS trip_id, t.status AS trip_status,
+    `SELECT s.status AS shipment_status, s.pickup_type, t.id AS trip_id, t.status AS trip_status,
             COALESCE(p.recorded_at, dp.location_updated_at) AS recorded_at,
             p.accuracy_m,
             ST_X(COALESCE(p.location, dp.current_location)::geometry) AS lng,
@@ -225,7 +225,7 @@ export async function loadTracking(shipmentId) {
      CROSS JOIN platform_settings ps
      LEFT JOIN trips t ON t.shipment_id = s.id AND t.status <> 'cancelled'
      LEFT JOIN driver_profiles dp ON dp.user_id = t.driver_id
-       AND (t.status = 'assigned' OR t.status = ANY($2::text[]))
+       AND ((t.status = 'assigned' AND s.pickup_type = 'now') OR t.status = ANY($2::text[]))
      LEFT JOIN LATERAL (
        SELECT l.location, l.recorded_at, l.accuracy_m FROM trip_location_points l
        WHERE l.trip_id = t.id AND t.status = ANY($2::text[])
@@ -236,7 +236,7 @@ export async function loadTracking(shipmentId) {
     [shipmentId, EXECUTING, TO_PICKUP],
   );
   const moving = EXECUTING.includes(row.trip_status);
-  const assigned = row.trip_status === 'assigned';
+  const assigned = row.trip_status === 'assigned' && row.pickup_type === 'now';
   let signal = null;
   if (moving || assigned) {
     signal = row.recorded_at && !row.is_stale ? 'live' : 'lost';
