@@ -138,3 +138,54 @@ export async function submitReview(client, kind, id, reviewerId, review) {
     );
   }
 }
+
+const LIST_SQL = `SELECT r.id, r.trip_id, t.group_id, r.reviewer_id, ru.full_name AS reviewer_name, r.rating,
+    r.vehicle_rating, r.service_rating, r.comment, r.created_at,
+    CASE WHEN r.reviewer_id = s.customer_id THEN 'customer' ELSE 'driver' END AS from_side,
+    COALESCE((SELECT json_agg(json_build_object('id', rt.id::text, 'code', rt.code, 'nameAr', rt.name_ar,
+                                                'nameEn', rt.name_en, 'sentiment', rt.sentiment) ORDER BY rt.id)
+              FROM review_tag_selections ts JOIN review_tags rt ON rt.id = ts.tag_id
+              WHERE ts.review_id = r.id), '[]') AS tags
+  FROM reviews r
+  JOIN trips t ON t.id = r.trip_id
+  JOIN shipments s ON s.id = t.shipment_id
+  JOIN users ru ON ru.id = r.reviewer_id`;
+
+function toListed(row) {
+  return {
+    id: row.id,
+    tripId: row.trip_id,
+    groupId: row.group_id,
+    from: row.from_side,
+    rating: row.rating,
+    vehicleRating: row.vehicle_rating,
+    serviceRating: row.service_rating,
+    comment: row.comment,
+    tags: row.tags,
+    createdAt: row.created_at,
+  };
+}
+
+export async function tripReviews(tripId) {
+  const { rows } = await pool.query(
+    `${LIST_SQL}
+     WHERE r.trip_id = $1
+        OR t.group_id = (SELECT group_id FROM trips WHERE id = $1)
+     ORDER BY r.id`,
+    [tripId],
+  );
+  return rows.map(toListed);
+}
+
+export async function lastReviewsOf(userId, limit = 10) {
+  const { rows } = await pool.query(`${LIST_SQL} WHERE r.reviewee_id = $1 ORDER BY r.id DESC LIMIT $2`, [userId, limit]);
+  return rows.map((row) => ({ ...toListed(row), customer: { id: row.reviewer_id, name: row.reviewer_name } }));
+}
+
+export async function ratingOf(userId) {
+  const { rows: [row] } = await pool.query(
+    'SELECT average_rating, reviews_count FROM user_ratings WHERE user_id = $1',
+    [userId],
+  );
+  return row ? toRating(row.average_rating, row.reviews_count) : toRating(null, 0);
+}

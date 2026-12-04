@@ -7,6 +7,7 @@ import {
 import { bodyOf, readReason, readFields } from '../../lib/fields.js';
 import { cleanDate, loadApplication, approvalMissing } from '../../lib/driver.js';
 import { sendNotice } from '../../lib/mailer.js';
+import { ratingOf, lastReviewsOf } from '../../lib/reviews.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -30,6 +31,7 @@ function baseUrl(req) {
 }
 
 async function driverView(req, userId) {
+  const [rating, lastReviews] = await Promise.all([ratingOf(userId), lastReviewsOf(userId)]);
   const { rows: [user] } = await query(
     `SELECT id, full_name, email, phone, preferred_language, account_status, created_at
      FROM users WHERE id = $1`,
@@ -44,6 +46,8 @@ async function driverView(req, userId) {
       language: user.preferred_language,
       accountStatus: user.account_status,
       createdAt: user.created_at,
+      rating,
+      lastReviews,
     },
     application: await loadApplication(userId, baseUrl(req), true),
   };

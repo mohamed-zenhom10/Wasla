@@ -9,6 +9,7 @@ import {
 import {
   EXECUTING, FINISHED, BEFORE_LOADING, TRIP_SQL, toTrip, withPhotos, loadTracking,
 } from '../../lib/trips.js';
+import { tripReviews } from '../../lib/reviews.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -155,6 +156,7 @@ async function loadAdminTrip(id, url) {
       at: p.recorded_at,
     })),
     tracking: await loadTracking(row.shipment_id),
+    reviews: await tripReviews(id),
   };
 }
 

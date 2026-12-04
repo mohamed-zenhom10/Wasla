@@ -1265,7 +1265,7 @@ Rates are from 0 to 1 (`0.15` is 15%). `minTopupAmount` cannot be more than `max
 ### Driver applications
 
 - `GET /admin/drivers?status=pending&search=ahmed&page=1`: 20 per page, oldest first. `status` is `draft`, `pending`, `needs_fix` (pending with a rejected photo), `approved` or `rejected`. `search` looks in the name, email and phone. Returns `drivers` (each with `needsFix` and `pendingDocuments`), `page`, `pageSize` and `total`.
-- `GET /admin/drivers/:id`: returns `driver` (name, email, phone, language, accountStatus) and `application`, the same as the driver sees plus `reviewedBy` on each photo, the full `payoutAccount.accountNumber`, the vehicle `cargoLengthM`, `cargoWidthM`, `cargoHeightM`, and `approvalMissing` (what stops the approval).
+- `GET /admin/drivers/:id`: returns `driver` (name, email, phone, language, accountStatus, `rating`, and `lastReviews`: the last 10 ratings from customers, each with `customer` and `tags`) and `application`, the same as the driver sees plus `reviewedBy` on each photo, the full `payoutAccount.accountNumber`, the vehicle `cargoLengthM`, `cargoWidthM`, `cargoHeightM`, and `approvalMissing` (what stops the approval).
 
 Every request below returns the same `{ driver, application }`.
 
@@ -1307,7 +1307,7 @@ Errors: `APPROVAL_INCOMPLETE` (has `missing`), `WRONG_STATUS` (only a `pending` 
 ### Shipments
 
 - `GET /admin/shipments?status=active&search=mona&page=1`: 20 per page, newest first. Same `status` as the customer list. `search` is the shipment id or the customer name, email or phone. Returns `shipments` (each with `customerId`), `page`, `pageSize` and `total`.
-- `GET /admin/shipments/:id`: returns `customer` (id, fullName, email, phone) and `shipment`, the same shape the customer sees.
+- `GET /admin/shipments/:id`: returns `customer` (id, fullName, email, phone, rating) and `shipment`, the same shape the customer sees.
 - The drop-offs of a grouped order are in this list too, each with its `groupId`.
 
 ### Grouped orders
@@ -1418,6 +1418,14 @@ The trip as the driver sees it (see Driver trips), plus:
 - `timeline`: every status change with `by` (`customer`, `driver`, `admin` or `system`) and `reason`.
 - `path`: every location the driver sent during the trip, oldest first, for drawing the route.
 - `tracking`: the same as `GET /shipments/:id/tracking`.
+- `reviews`: the ratings of this trip (for a grouped trip, of the whole order), from both sides:
+
+```json
+{ "id": "31", "tripId": "7", "groupId": null, "from": "customer", "rating": 5, "vehicleRating": 4,
+  "serviceRating": 5, "comment": "Very careful",
+  "tags": [{ "id": "1", "code": "professional", "nameAr": "محترف", "nameEn": "Professional", "sentiment": "positive" }],
+  "createdAt": "..." }
+```
 
 #### POST /admin/trips/:id/cancel
 

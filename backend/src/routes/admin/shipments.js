@@ -5,6 +5,7 @@ import { cleanId, cleanChoice, cleanInteger } from '../../lib/validate.js';
 import {
   loadShipment, toShipmentSummary, SUMMARY_SQL, STATUS_FILTERS,
 } from '../../lib/shipments.js';
+import { ratingOf } from '../../lib/reviews.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -46,7 +47,13 @@ router.get('/:id', async (req, res) => {
     throw new AppError(404, 'NOT_FOUND', 'Shipment not found');
   }
   res.json({
-    customer: { id: row.customer_id, fullName: row.full_name, email: row.email, phone: row.phone },
+    customer: {
+      id: row.customer_id,
+      fullName: row.full_name,
+      email: row.email,
+      phone: row.phone,
+      rating: await ratingOf(row.customer_id),
+    },
     shipment: await loadShipment(id, `${req.protocol}://${req.get('host')}`),
   });
 });
