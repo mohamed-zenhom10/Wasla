@@ -12,6 +12,7 @@ import {
 import { STATUS_FILTERS } from '../lib/shipments.js';
 import { cleanCouponCode, checkCoupon } from '../lib/coupons.js';
 import { makeOffers } from '../lib/dispatch.js';
+import { readReview, submitReview } from '../lib/reviews.js';
 import {
   groupFields, stopFields, lockGroup, requireEditable, findStop, createGroup, updateGroup, addStop, updateStop,
   removeStop, reorderStops, readTiming, priceGroup, acceptGroupPrice, withdrawGroupPrice, requestGroup, cancelGroup,
@@ -211,6 +212,12 @@ router.get('/:id/tracking', async (req, res) => {
   const id = cleanId(req.params.id);
   await requireOwn(req, id);
   res.json({ tracking: await loadGroupTracking(id) });
+});
+
+router.post('/:id/review', async (req, res) => {
+  const review = readReview(bodyOf(req), true);
+  await change(req, (client, locked) => submitReview(client, 'group', locked.group.id, req.user.id, review));
+  await reply(req, res, req.params.id, 201);
 });
 
 router.post('/:id/cancel', async (req, res) => {

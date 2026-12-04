@@ -1134,6 +1134,44 @@ Errors: `ALREADY_REVIEWED` (with `status`), `NOT_FOUND`
 
 20 per page, newest first. Returns `withdrawals`, `page` and `hasMore`.
 
+## Ratings
+
+After the delivery the customer rates the driver, and the driver rates the customer. One rating from each side for each shipment. A grouped order is rated once, as one job.
+
+The tags come from `reviewTags` in `GET /catalog`: `customer_to_driver` tags for the customer, `driver_to_customer` tags for the driver.
+
+`GET /shipments/:id`, `GET /shipment-groups/:id` and `GET /driver/trips/:id` have:
+
+- `canReview`: `true` when it is delivered and not rated yet. Show the rating screen.
+- `myReview`: the rating already sent, or `null`.
+
+```json
+{ "id": "31", "rating": 5, "vehicleRating": 4, "serviceRating": 5, "comment": "Very careful",
+  "tagIds": ["1", "2"], "createdAt": "..." }
+```
+
+### POST /shipments/:id/review (customer)
+
+```json
+{ "rating": 5, "vehicleRating": 4, "serviceRating": 5, "comment": "Very careful", "tagIds": ["1", "2"] }
+```
+
+`rating` (the driver, 1 to 5) is needed. `vehicleRating`, `serviceRating` (1 to 5), `comment` (500 letters) and `tagIds` (10 at most) are optional. Returns `201` with the shipment.
+
+### POST /shipment-groups/:id/review (customer)
+
+The same body, for the whole grouped order, after every drop-off is delivered. Returns `201` with the order. A drop-off alone returns `IN_GROUP`.
+
+### POST /driver/trips/:id/review
+
+```json
+{ "rating": 4, "comment": "Cargo was ready", "tagIds": ["5"] }
+```
+
+`rating` (the customer) is needed. No vehicle or service rating. For a grouped trip any `tripId` of the order works, and it rates the order once. Returns `201` with the trip.
+
+Errors: `NOT_DELIVERED`, `ALREADY_REVIEWED`, `INVALID_TAG` (a tag for the other side, or turned off, with `field: "tagIds"`), `INVALID_INPUT`, `NOT_FOUND`
+
 ## Admin
 
 Everything under `/admin` needs an admin account. Others get `403` with `ROLE_REQUIRED`.

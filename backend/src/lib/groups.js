@@ -5,6 +5,7 @@ import { estimateRoute, POINT_SQL } from './route.js';
 import { shipmentTrip, loadTracking, BEFORE_LOADING } from './trips.js';
 import { checkCoupon, minOrderError } from './coupons.js';
 import { invalid, cleanInteger, cleanChoice, cleanRef } from './validate.js';
+import { reviewInfo } from './reviews.js';
 import {
   shipmentFields, SHIPMENT_COLUMNS, stateOf, buildColumns, insertShipment, updateShipment, cleanPlace, cleanTime,
   scheduledStart, fittingTypes, quoteParts, insertQuote, cents, toPlace, WINDOW_MINUTES,
@@ -598,7 +599,7 @@ export async function loadGroup(id, baseUrl, recommendedId) {
     ? all.filter((stop) => stop.cancellation_reason !== REMOVED)
     : all.filter((stop) => stop.status !== 'cancelled');
   const ids = idList(stops);
-  const [photos, quotes, trips] = await Promise.all([
+  const [photos, quotes, trips, review] = await Promise.all([
     query(
       `SELECT shipment_id, id, storage_key, uploaded_at FROM shipment_item_images
        WHERE shipment_id = ${IN_LIST('$1')} ORDER BY id`,
@@ -626,6 +627,7 @@ export async function loadGroup(id, baseUrl, recommendedId) {
       [ids],
     ),
     Promise.all(stops.map((stop) => (stop.status === 'draft' ? null : shipmentTrip(stop.id)))),
+    reviewInfo('group', id, group.customer_id),
   ]);
 
   const options = new Map();
@@ -655,6 +657,7 @@ export async function loadGroup(id, baseUrl, recommendedId) {
     pickupWindowEnd: first ? first.pickup_window_end : null,
     driver: live ? live.driver : null,
     vehicle: live ? live.vehicle : null,
+    ...review,
     createdAt: group.created_at,
     cancelledAt: cancelled ? cancelled.cancelled_at : null,
     cancellationParty: cancelled ? cancelled.cancellation_party : null,

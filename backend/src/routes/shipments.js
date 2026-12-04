@@ -14,6 +14,7 @@ import {
 import { BEFORE_LOADING, loadTracking, lockLiveTrip } from '../lib/trips.js';
 import { cleanCouponCode, checkCoupon, minOrderError } from '../lib/coupons.js';
 import { makeOffers } from '../lib/dispatch.js';
+import { readReview, submitReview } from '../lib/reviews.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -277,6 +278,17 @@ router.post('/:id/request', async (req, res) => {
     await makeOffers(client);
   });
   await reply(req, res, id);
+});
+
+router.post('/:id/review', async (req, res) => {
+  const id = cleanId(req.params.id);
+  const review = readReview(bodyOf(req), true);
+  await withTransaction(actorOf(req), async (client) => {
+    const row = await lockShipment(client, id, req.user.id);
+    requireSingle(row);
+    await submitReview(client, 'shipment', id, req.user.id, review);
+  });
+  await reply(req, res, id, 201);
 });
 
 router.post('/:id/cancel', async (req, res) => {

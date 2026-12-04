@@ -18,6 +18,7 @@ import {
 import {
   EXECUTING, FINISHED, BEFORE_LOADING, loadTrip, currentTrip, listTrips, trackPoint,
 } from '../lib/trips.js';
+import { readReview, submitReview } from '../lib/reviews.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -415,6 +416,22 @@ router.post('/trips/:id/deliver', async (req, res) => {
     await moveTrip(client, id, 'delivered');
   });
   await replyTrip(req, res, id);
+});
+
+router.post('/trips/:id/review', async (req, res) => {
+  const id = cleanId(req.params.id);
+  const review = readReview(bodyOf(req), false);
+  await withTransaction(actorOf(req), async (client) => {
+    const { rows: [trip] } = await client.query(
+      'SELECT id FROM trips WHERE id = $1 AND driver_id = $2 FOR UPDATE',
+      [id, req.user.id],
+    );
+    if (!trip) {
+      throw new AppError(404, 'NOT_FOUND', 'Trip not found');
+    }
+    await submitReview(client, 'trip', id, req.user.id, review);
+  });
+  res.status(201).json({ trip: await loadTrip(id, req.user.id, baseUrl(req)) });
 });
 
 router.post('/trips/:id/cancel', async (req, res) => {

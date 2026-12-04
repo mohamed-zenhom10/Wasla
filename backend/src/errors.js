@@ -27,6 +27,7 @@ const CONSTRAINT_ERRORS = {
   ck_coupon_dates: [400, 'INVALID_INPUT', 'endsAt must be after startsAt', { field: 'endsAt' }],
   ck_coupon_percent: [400, 'INVALID_INPUT', 'A percent discount must be at most 100', { field: 'discountValue' }],
   ck_coupon_max_discount: [400, 'INVALID_INPUT', 'maxDiscount is only for percent coupons', { field: 'maxDiscount' }],
+  uq_review_per_author: [409, 'ALREADY_REVIEWED', 'You already rated this trip'],
 };
 
 function duplicateField(detail) {
