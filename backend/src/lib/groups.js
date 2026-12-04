@@ -6,6 +6,7 @@ import { shipmentTrip, loadTracking, BEFORE_LOADING } from './trips.js';
 import { checkCoupon, minOrderError } from './coupons.js';
 import { invalid, cleanInteger, cleanChoice, cleanRef } from './validate.js';
 import { reviewInfo } from './reviews.js';
+import { notifyTrip } from './notifications.js';
 import {
   shipmentFields, SHIPMENT_COLUMNS, stateOf, buildColumns, insertShipment, updateShipment, cleanPlace, cleanTime,
   scheduledStart, fittingTypes, quoteParts, insertQuote, cents, toPlace, WINDOW_MINUTES,
@@ -501,6 +502,7 @@ export async function cancelGroup(client, locked, reason, trips, acceptFee) {
       [trip.id, reason],
     );
   }
+  await notifyTrip(client, trips[0].id, 'trip_cancelled_by_customer');
 }
 
 export async function loadGroupTracking(id) {

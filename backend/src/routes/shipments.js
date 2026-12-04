@@ -15,6 +15,7 @@ import { BEFORE_LOADING, loadTracking, lockLiveTrip } from '../lib/trips.js';
 import { cleanCouponCode, checkCoupon, minOrderError } from '../lib/coupons.js';
 import { makeOffers } from '../lib/dispatch.js';
 import { readReview, submitReview } from '../lib/reviews.js';
+import { notifyTrip } from '../lib/notifications.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -321,6 +322,7 @@ router.post('/:id/cancel', async (req, res) => {
       "UPDATE trips SET status = 'cancelled', cancellation_reason = $2 WHERE id = $1",
       [trip.id, reason],
     );
+    await notifyTrip(client, trip.id, 'trip_cancelled_by_customer');
   });
   await reply(req, res, id);
 });

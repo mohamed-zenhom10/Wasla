@@ -10,6 +10,7 @@ import {
   EXECUTING, FINISHED, BEFORE_LOADING, TRIP_SQL, toTrip, withPhotos, loadTracking,
 } from '../../lib/trips.js';
 import { tripReviews } from '../../lib/reviews.js';
+import { notifyTrip } from '../../lib/notifications.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -201,6 +202,8 @@ router.post('/trips/:id/cancel', async (req, res) => {
        WHERE id = $1`,
       [id, reason],
     );
+    await notifyTrip(client, id, 'searching_again');
+    await notifyTrip(client, id, 'trip_cancelled_by_admin');
   });
   await replyTrip(req, res, id);
 });

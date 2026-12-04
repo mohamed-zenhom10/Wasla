@@ -19,6 +19,7 @@ import {
   EXECUTING, FINISHED, BEFORE_LOADING, loadTrip, currentTrip, listTrips, trackPoint,
 } from '../lib/trips.js';
 import { readReview, submitReview } from '../lib/reviews.js';
+import { notifyTrip } from '../lib/notifications.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -95,7 +96,9 @@ router.post('/offers/:id/accept', async (req, res) => {
         || offer.vehicle_id !== state.active_vehicle_id) {
         throw offerGone();
       }
-      return createGroupTrips(client, offer);
+      const first = await createGroupTrips(client, offer);
+      await notifyTrip(client, first, 'driver_assigned');
+      return first;
     }
     const { rows: [shipment] } = await client.query(
       'SELECT status FROM shipments WHERE id = $1 FOR UPDATE',
@@ -104,7 +107,9 @@ router.post('/offers/:id/accept', async (req, res) => {
     if (shipment.status !== 'searching_driver' || offer.vehicle_id !== state.active_vehicle_id) {
       throw offerGone();
     }
-    return createTrip(client, offer);
+    const created = await createTrip(client, offer);
+    await notifyTrip(client, created, 'driver_assigned');
+    return created;
   });
   res.status(201).json({ trip: await loadTrip(tripId, req.user.id, baseUrl(req)) });
 });
@@ -259,6 +264,7 @@ router.post('/trips/:id/start', async (req, res) => {
     );
     await moveTrips(client, trips, 'heading_to_pickup');
     await trackPoint(client, req.user.id, point, accuracy);
+    await notifyTrip(client, id, 'driver_on_the_way');
   });
   await replyTrip(req, res, id);
 });
@@ -270,6 +276,7 @@ router.post('/trips/:id/arrive-pickup', async (req, res) => {
     const trips = await lockStep(client, id, req.user.id, 'heading_to_pickup');
     await saveLocation(client, req.user.id, body);
     await moveTrips(client, trips, 'arrived_at_pickup');
+    await notifyTrip(client, id, 'driver_at_pickup');
   });
   await replyTrip(req, res, id);
 });
@@ -347,6 +354,7 @@ router.post('/trips/:id/depart', async (req, res) => {
       await client.query('UPDATE trips SET vehicle_fit = $2 WHERE id = $1', [trip.id, vehicleFit]);
     }
     await moveTrips(client, trips, 'heading_to_dropoff');
+    await notifyTrip(client, id, 'cargo_on_the_way');
   });
   await replyTrip(req, res, id);
 });
@@ -358,6 +366,7 @@ router.post('/trips/:id/arrive-dropoff', async (req, res) => {
     await lockTrip(client, id, req.user.id, 'heading_to_dropoff');
     await saveLocation(client, req.user.id, body);
     await moveTrip(client, id, 'arrived_at_dropoff');
+    await notifyTrip(client, id, 'driver_at_dropoff');
   });
   await replyTrip(req, res, id);
 });
@@ -414,6 +423,7 @@ router.post('/trips/:id/deliver', async (req, res) => {
       }
     }
     await moveTrip(client, id, 'delivered');
+    await notifyTrip(client, id, 'delivered');
   });
   await replyTrip(req, res, id);
 });
@@ -455,6 +465,7 @@ router.post('/trips/:id/cancel', async (req, res) => {
       "UPDATE trips SET status = 'cancelled', cancellation_reason = $2 WHERE id = $1",
       [id, reason],
     );
+    await notifyTrip(client, id, 'searching_again');
   });
   res.json({ trip: await loadTrip(id, req.user.id) });
 });

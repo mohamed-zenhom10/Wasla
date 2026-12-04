@@ -1,4 +1,59 @@
-const TEXTS = {};
+const ref = {
+  ar: (p) => (p.groupId ? `طلبك المجمّع رقم ${p.groupId}` : `شحنتك رقم ${p.shipmentId}`),
+  en: (p) => (p.groupId ? `your grouped order #${p.groupId}` : `your shipment #${p.shipmentId}`),
+};
+const stop = {
+  ar: (p) => (p.stop ? ` (التوصيلة ${p.stop})` : ''),
+  en: (p) => (p.stop ? ` (drop-off ${p.stop})` : ''),
+};
+
+const TEXTS = {
+  driver_assigned: {
+    ar: (p) => ['لقينا سواق', `${p.driver} قبل ${ref.ar(p)}.`],
+    en: (p) => ['Driver found', `${p.driver} accepted ${ref.en(p)}.`],
+  },
+  driver_on_the_way: {
+    ar: (p) => ['السواق في الطريق', `${p.driver} في الطريق لمكان التحميل.`],
+    en: (p) => ['Driver on the way', `${p.driver} is on the way to the pickup.`],
+  },
+  driver_at_pickup: {
+    ar: (p) => ['السواق وصل', `${p.driver} وصل مكان التحميل.`],
+    en: (p) => ['Driver arrived', `${p.driver} arrived at the pickup.`],
+  },
+  cargo_on_the_way: {
+    ar: (p) => ['الحمولة اتحركت', `الحمولة اتحمّلت، و${p.driver} في الطريق للتسليم.`],
+    en: (p) => ['Cargo on the way', `The cargo is loaded and ${p.driver} is on the way to the drop-off.`],
+  },
+  driver_at_dropoff: {
+    ar: (p) => ['السواق وصل مكان التسليم', `${p.driver} وصل مكان التسليم${stop.ar(p)}.`],
+    en: (p) => ['Driver at the drop-off', `${p.driver} arrived at the drop-off${stop.en(p)}.`],
+  },
+  delivered: {
+    ar: (p) => ['اتسلّمت', p.groupId ? `التوصيلة ${p.stop} من طلبك المجمّع رقم ${p.groupId} اتسلّمت.`
+      : `شحنتك رقم ${p.shipmentId} اتسلّمت.`],
+    en: (p) => ['Delivered', p.groupId ? `Drop-off ${p.stop} of your grouped order #${p.groupId} was delivered.`
+      : `Your shipment #${p.shipmentId} was delivered.`],
+  },
+  searching_again: {
+    ar: (p) => ['بندوّر على سواق تاني', `السواق مش هيقدر يكمّل ${ref.ar(p)}، وبندوّر لك على سواق تاني.`],
+    en: (p) => ['Finding another driver', `The driver cannot continue ${ref.en(p)}, we are finding you another driver.`],
+  },
+  no_driver_found: {
+    ar: (p) => ['ملقيناش سواق', `ملقيناش سواق لـ${ref.ar(p)}، والطلب اتلغى. لو دفعت من المحفظة، الفلوس رجعت.`],
+    en: (p) => ['No driver found', `We could not find a driver for ${ref.en(p)} and it was cancelled. Any wallet payment came back.`],
+  },
+  trip_cancelled_by_customer: {
+    ar: (p) => ['العميل لغى الرحلة', `العميل لغى ${p.groupId ? `الطلب المجمّع رقم ${p.groupId}` : `الشحنة رقم ${p.shipmentId}`}.`],
+    en: (p) => ['The customer cancelled', `The customer cancelled ${p.groupId ? `grouped order #${p.groupId}` : `shipment #${p.shipmentId}`}.`],
+  },
+  trip_cancelled_by_admin: {
+    ar: (p) => ['الرحلة اتلغت', `الإدارة لغت رحلة ${p.groupId ? `الطلب المجمّع رقم ${p.groupId}` : `الشحنة رقم ${p.shipmentId}`}.`],
+    en: (p) => ['Trip cancelled', `Wasla cancelled your trip for ${p.groupId ? `grouped order #${p.groupId}` : `shipment #${p.shipmentId}`}.`],
+  },
+};
+
+const TO_DRIVER = ['trip_cancelled_by_customer', 'trip_cancelled_by_admin'];
+const PER_STOP = ['driver_at_dropoff', 'delivered'];
 
 export function toNotification(row) {
   return {
@@ -26,4 +81,39 @@ export async function notifyUser(db, userId, type, params = {}, data = {}) {
     'INSERT INTO notifications (user_id, type, title, body, data) VALUES ($1, $2, $3, $4, $5::jsonb)',
     [userId, type, title, body, JSON.stringify(data)],
   );
+}
+
+export async function notifyTrip(db, tripId, type) {
+  const { rows: [trip] } = await db.query(
+    `SELECT t.id, t.group_id, t.shipment_id, t.driver_id, s.customer_id, du.full_name AS driver_name,
+            (SELECT count(*)::int FROM shipments x
+             WHERE x.group_id = t.group_id AND x.status <> 'cancelled'
+               AND x.delivery_sequence <= s.delivery_sequence) AS stop
+     FROM trips t
+     JOIN shipments s ON s.id = t.shipment_id
+     JOIN users du ON du.id = t.driver_id
+     WHERE t.id = $1`,
+    [tripId],
+  );
+  const perStop = PER_STOP.includes(type) || !trip.group_id;
+  const params = {
+    driver: trip.driver_name,
+    groupId: trip.group_id,
+    shipmentId: trip.shipment_id,
+    stop: trip.group_id && PER_STOP.includes(type) ? trip.stop : null,
+  };
+  const data = { tripId: trip.id, shipmentId: perStop ? trip.shipment_id : null, groupId: trip.group_id };
+  await notifyUser(db, TO_DRIVER.includes(type) ? trip.driver_id : trip.customer_id, type, params, data);
+}
+
+export async function notifyNoDriver(db, rows) {
+  const seen = new Set();
+  for (const row of rows) {
+    const key = row.group_id ? `g${row.group_id}` : `s${row.id}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      await notifyUser(db, row.customer_id, 'no_driver_found', { groupId: row.group_id, shipmentId: row.id },
+        { tripId: null, shipmentId: row.group_id ? null : row.id, groupId: row.group_id });
+    }
+  }
 }

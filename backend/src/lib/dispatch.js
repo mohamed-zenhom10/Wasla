@@ -4,6 +4,7 @@ import {
 import config from '../config.js';
 import { imageUrl } from './storage.js';
 import { toRating } from './reviews.js';
+import { notifyNoDriver } from './notifications.js';
 
 const PLANNED_START = `CASE WHEN s.pickup_type = 'now' THEN now() ELSE GREATEST(now(), s.pickup_window_start) END`;
 const PLANNED_END = `${PLANNED_START} + make_interval(secs => COALESCE(s.route_duration_s, 3600)) + interval '60 minutes'`;
@@ -377,7 +378,7 @@ export async function createGroupTrips(client, offer) {
 }
 
 export async function cancelUnmatched(client) {
-  await client.query(
+  const { rows } = await client.query(
     `UPDATE shipments s SET status = 'cancelled', cancellation_reason = 'no_driver_found'
      FROM platform_settings ps
      WHERE s.status = 'searching_driver'
@@ -386,6 +387,8 @@ export async function cancelUnmatched(client) {
               WHERE h.shipment_id = s.id AND h.to_status = 'searching_driver'),
              CASE WHEN s.pickup_type = 'scheduled'
                   THEN s.pickup_window_start - make_interval(mins => ps.scheduled_search_lead_minutes) END))
-           + make_interval(mins => ps.driver_search_timeout_minutes) <= now()`,
+           + make_interval(mins => ps.driver_search_timeout_minutes) <= now()
+     RETURNING s.id, s.customer_id, s.group_id`,
   );
+  await notifyNoDriver(client, rows);
 }

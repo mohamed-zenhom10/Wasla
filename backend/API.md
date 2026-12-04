@@ -1147,6 +1147,21 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 
 `data` has the ids to open the right screen when the user taps it.
 
+| `type` | Who gets it | When |
+|---|---|---|
+| `driver_assigned` | customer | a driver accepted |
+| `driver_on_the_way` | customer | the driver started |
+| `driver_at_pickup` | customer | the driver arrived at the pickup |
+| `cargo_on_the_way` | customer | the cargo left the pickup |
+| `driver_at_dropoff` | customer | the driver arrived at a drop-off |
+| `delivered` | customer | a drop-off was delivered |
+| `searching_again` | customer | the driver (or the admin) cancelled before loading, a new driver is being found |
+| `no_driver_found` | customer | nobody accepted in time and the request was cancelled |
+| `trip_cancelled_by_customer` | driver | the customer cancelled |
+| `trip_cancelled_by_admin` | driver | the admin cancelled the trip |
+
+In a grouped order the steps before the drop-offs come once for the whole order (`data.shipmentId` is `null`), and `driver_at_dropoff` and `delivered` come for each drop-off.
+
 ### GET /me/notifications?page=1
 
 Newest first, 20 per page. Returns `notifications`, `page`, `hasMore` and `unreadCount`.
