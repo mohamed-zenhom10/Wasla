@@ -163,11 +163,16 @@ router.post('/refresh', async (req, res) => {
 });
 
 router.post('/logout', async (req, res) => {
-  const refreshToken = cleanToken((req.body || {}).refreshToken);
-  await query(
-    'UPDATE auth_sessions SET revoked_at = now() WHERE refresh_token_hash = $1 AND revoked_at IS NULL',
+  const body = req.body || {};
+  const refreshToken = cleanToken(body.refreshToken);
+  const { rows: [session] } = await query(
+    `UPDATE auth_sessions SET revoked_at = now() WHERE refresh_token_hash = $1 AND revoked_at IS NULL
+     RETURNING user_id`,
     [hashToken(refreshToken)],
   );
+  if (session && typeof body.fcmToken === 'string' && body.fcmToken) {
+    await query('DELETE FROM user_devices WHERE fcm_token = $1 AND user_id = $2', [body.fcmToken, session.user_id]);
+  }
   res.status(204).end();
 });
 

@@ -121,7 +121,7 @@ Errors: `SESSION_ENDED`
 { "refreshToken": "..." }
 ```
 
-Returns `204`. Delete the tokens from the device.
+Returns `204`. Delete the tokens from the device. Send `fcmToken` too (optional) to stop the notifications on this phone.
 
 ## Forgot password
 
@@ -1135,6 +1135,49 @@ Errors: `ALREADY_REVIEWED` (with `status`), `NOT_FOUND`
 ### GET /me/wallet/withdrawals?page=1
 
 20 per page, newest first. Returns `withdrawals`, `page` and `hasMore`.
+
+## Notifications
+
+Every logged in user has a list of notifications (a driver accepted, the shipment was delivered, a top-up was confirmed...). Each one is saved in the user's language (`language` in `GET /me`).
+
+```json
+{ "id": "51", "type": "driver_assigned", "title": "...", "body": "...",
+  "data": { "shipmentId": "12", "groupId": null, "tripId": "7" }, "readAt": null, "createdAt": "..." }
+```
+
+`data` has the ids to open the right screen when the user taps it.
+
+### GET /me/notifications?page=1
+
+Newest first, 20 per page. Returns `notifications`, `page`, `hasMore` and `unreadCount`.
+
+### GET /me/notifications/unread-count
+
+Returns `{ "unreadCount": 3 }`. Small, for the badge on the bell. Call it every 30 seconds or when the app opens.
+
+### POST /me/notifications/:id/read
+
+No body. Returns `notification` and `unreadCount`.
+
+### POST /me/notifications/read-all
+
+No body. Returns `{ "unreadCount": 0 }`.
+
+### PUT /me/devices
+
+```json
+{ "fcmToken": "...", "platform": "android", "app": "customer" }
+```
+
+Saves the Firebase token of this phone, for push notifications later. `platform` is `android`, `ios` or `web`, and `app` is `customer`, `driver` or `admin` (the account needs that role). Send it after every login. A token used by another account moves to this one.
+
+### DELETE /me/devices
+
+```json
+{ "fcmToken": "..." }
+```
+
+Returns `{ "removed": true }`.
 
 ## Ratings
 
