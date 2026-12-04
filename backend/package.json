@@ -9,7 +9,8 @@
     "dev": "node --watch-path=src --env-file=.env src/server.js",
     "check:db": "node --env-file=.env scripts/check-db.js",
     "create-admin": "node --env-file=.env scripts/create-admin.js",
-    "check:storage": "node --env-file=.env scripts/check-storage.js"
+    "check:storage": "node --env-file=.env scripts/check-storage.js",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=22.9"

@@ -53,11 +53,11 @@ export async function closeOldOffers(client, driverId = null) {
 export async function advanceDispatchRadius(client) {
   await client.query(
     `UPDATE shipments s
-     SET dispatch_radius_m = least(30000, s.dispatch_radius_m + 5000),
+     SET dispatch_radius_m = least(ps.dispatch_radius_m, s.dispatch_radius_m + 5000),
          dispatch_radius_updated_at = now()
      FROM platform_settings ps
      WHERE s.status = 'searching_driver' AND s.group_id IS NULL
-       AND s.dispatch_radius_m < 30000
+       AND s.dispatch_radius_m < ps.dispatch_radius_m
        AND (s.pickup_type = 'now'
             OR s.pickup_window_start - make_interval(mins => ps.scheduled_search_lead_minutes) <= now())
        AND NOT EXISTS (
@@ -75,10 +75,10 @@ export async function advanceDispatchRadius(client) {
   );
   await client.query(
     `UPDATE shipment_groups g
-     SET dispatch_radius_m = least(30000, g.dispatch_radius_m + 5000),
+     SET dispatch_radius_m = least(ps.dispatch_radius_m, g.dispatch_radius_m + 5000),
          dispatch_radius_updated_at = now()
      FROM platform_settings ps
-     WHERE g.dispatch_radius_m < 30000
+     WHERE g.dispatch_radius_m < ps.dispatch_radius_m
        AND EXISTS (
          SELECT 1 FROM shipments s
          WHERE s.group_id = g.id AND s.status = 'searching_driver'
@@ -113,7 +113,7 @@ export async function makeOffers(client, driverId = null, testMode = config.disp
     : 'AND q.vehicle_type_id = v.vehicle_type_id';
   const radiusFilter = testMode
     ? ''
-    : 'AND ST_DWithin(dp.current_location, s.pickup_location, s.dispatch_radius_m)';
+    : 'AND ST_DWithin(dp.current_location, s.pickup_location, least(s.dispatch_radius_m, ps.dispatch_radius_m))';
   const payloadFilter = testMode
     ? ''
     : 'AND COALESCE(s.weight_kg, 0) <= v.max_payload_kg';
@@ -123,7 +123,7 @@ export async function makeOffers(client, driverId = null, testMode = config.disp
   const groupFitFilter = testMode ? '' : 'AND x.same_type';
   const groupRadiusFilter = testMode
     ? ''
-    : 'AND ST_DWithin(dp.current_location, g.pickup_location, g.dispatch_radius_m)';
+    : 'AND ST_DWithin(dp.current_location, g.pickup_location, least(g.dispatch_radius_m, ps.dispatch_radius_m))';
   const groupPayloadFilter = testMode
     ? ''
     : 'AND x.weight <= v.max_payload_kg';

@@ -31,11 +31,11 @@ test('normal dispatch retains distance and vehicle-fit filters', async () => {
   assert.equal(client.statements.length, 2);
   const [singleOffer, groupedOffer] = client.statements.map(({ sql }) => sql);
   assert.match(singleOffer, /q\.vehicle_type_id = v\.vehicle_type_id/);
-  assert.match(singleOffer, /ST_DWithin\(dp\.current_location, s\.pickup_location, s\.dispatch_radius_m\)/);
+  assert.match(singleOffer, /ST_DWithin\(dp\.current_location, s\.pickup_location, least\(s\.dispatch_radius_m, ps\.dispatch_radius_m\)\)/);
   assert.match(singleOffer, /COALESCE\(s\.weight_kg, 0\) <= v\.max_payload_kg/);
   assert.match(singleOffer, /s\.helpers_count <= dp\.max_helpers/);
   assert.match(groupedOffer, /x\.searching = x\.stops AND x\.same_type/);
-  assert.match(groupedOffer, /ST_DWithin\(dp\.current_location, g\.pickup_location, g\.dispatch_radius_m\)/);
+  assert.match(groupedOffer, /ST_DWithin\(dp\.current_location, g\.pickup_location, least\(g\.dispatch_radius_m, ps\.dispatch_radius_m\)\)/);
   assert.match(groupedOffer, /x\.weight <= v\.max_payload_kg/);
   assert.match(groupedOffer, /g\.helpers_count <= dp\.max_helpers/);
 });
