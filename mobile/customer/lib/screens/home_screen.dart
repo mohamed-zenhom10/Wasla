@@ -11,7 +11,6 @@ import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/pages/capture_cargo_page.dart';
 import 'package:main/pages/location_picker_page.dart';
 import 'package:main/pages/messages_page.dart';
-import 'package:main/pages/notifications_page.dart';
 import 'package:main/pages/profile_page.dart';
 import 'package:main/pages/vehicle_small_page.dart';
 import 'package:main/pages/your_activity_page.dart';
