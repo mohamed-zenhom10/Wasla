@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart' show SystemNavigator;
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/pages/capture_cargo_page.dart';
 import 'package:main/pages/location_picker_page.dart';
 import 'package:main/pages/messages_page.dart';
+import 'package:main/pages/notifications_page.dart';
 import 'package:main/pages/profile_page.dart';
 import 'package:main/pages/vehicle_small_page.dart';
 import 'package:main/pages/your_activity_page.dart';
@@ -17,6 +19,7 @@ import 'package:main/pages/wallet_page.dart';
 import 'package:main/models/wallet.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/cargo_order_service.dart';
+import 'package:main/services/notification_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
@@ -45,6 +48,8 @@ class HomeScreenState extends State<HomeScreen> {
   LatLng? _destinationPoint;
   List<CargoOrderDraft> _activeBookingDrafts = <CargoOrderDraft>[];
   final Set<String> _submittedShipmentIds = <String>{};
+  int _unreadCount = 0;
+  Timer? _pollingTimer;
 
   static HomeScreenState? get instance => _instance;
 
@@ -75,6 +80,24 @@ class HomeScreenState extends State<HomeScreen> {
     if (!widget.isPreview) _loadCustomerName();
     _loadCatalog();
     _loadWallet();
+    _scheduleNotificationPolling();
+  }
+
+  void _scheduleNotificationPolling() {
+    _pollingTimer?.cancel();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      _loadUnreadCount();
+    });
+    _loadUnreadCount();
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final countData = await NotificationService().getUnreadCount();
+      if (!mounted) return;
+      setState(() => _unreadCount = countData.count);
+    } catch (_) {}
   }
 
   Future<void> _loadCustomerName() async {
@@ -110,6 +133,7 @@ class HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _pollingTimer?.cancel();
     if (_instance == this) _instance = null;
     _pickupController.dispose();
     _destinationController.dispose();
@@ -241,9 +265,24 @@ class HomeScreenState extends State<HomeScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const AppLogo(size: 40),
-                  Text(
-                    'CAIRO, EGYPT',
-                    style: TextStyle(color: AppColors.darkGreen, fontSize: 10),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(Icons.notifications_none, color: AppColors.darkGreen),
+                      if (_unreadCount > 0)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: const BoxDecoration(
+                              color: AppColors.accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),

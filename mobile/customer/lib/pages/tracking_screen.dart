@@ -69,6 +69,9 @@ class _TrackingScreenState extends State<TrackingScreen> {
         _previousTripStatus = tracking.tripStatus;
         _errorMessage = null;
       });
+      // Only fetch full shipment on initial load or when trip status changes
+      // to reduce API calls. The tracking endpoint provides all needed data
+      // for real-time tracking (driverLocation, signal, nextStop, distance, etc.)
       if (silent && !tripStatusChanged) {
         return;
       }

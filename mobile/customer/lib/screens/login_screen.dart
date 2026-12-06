@@ -56,6 +56,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    await AuthService.registerDeviceToken(
+      fcmToken: '',
+    );
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(result.message)),
     );

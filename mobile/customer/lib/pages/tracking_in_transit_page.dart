@@ -47,29 +47,41 @@ class _TrackingInTransitPageState extends State<TrackingInTransitPage> {
     if (widget.shipmentId == null || !mounted) return;
     if (!silent) setState(() => _isLoading = true);
     try {
-      final shipment = await _service.getShipment(widget.shipmentId!);
-      ShipmentTracking? tracking;
-      try {
-        tracking = await _service.getTracking(widget.shipmentId!);
-      } on ShipmentApiException {
-        tracking = null;
+      // Poll only the tracking endpoint for real-time data (driverLocation, signal, nextStop, etc.)
+      final tracking = await _service.getTracking(widget.shipmentId!);
+
+      // Only fetch full shipment on initial load or when tracking data is unavailable
+      // to reduce API calls. The tracking endpoint provides all needed data
+      // for real-time tracking (driverLocation, signal, nextStop, distance, etc.)
+      Shipment? shipment = _shipment;
+      if (!silent || _shipment == null) {
+        try {
+          shipment = await _service.getShipment(widget.shipmentId!);
+        } on ShipmentApiException {
+          shipment = null;
+        }
       }
+
       if (!mounted) return;
       setState(() {
         _shipment = shipment;
         _tracking = tracking;
         _errorMessage = null;
       });
-      if (shipment.status == 'delivered') {
+
+      // Check for terminal states
+      final currentShipment = _shipment;
+      final terminal =
+          currentShipment?.status == 'delivered' ||
+          currentShipment?.status == 'cancelled' ||
+          (currentShipment?.trip == null && currentShipment?.status == 'searching_driver');
+      if (terminal) _timer?.cancel();
+
+      if (currentShipment?.status == 'delivered') {
         if (mounted) {
           HomeScreenState.instance?.resetLocationSelection();
         }
       }
-      final terminal =
-          shipment.status == 'delivered' ||
-          shipment.status == 'cancelled' ||
-          shipment.trip == null && shipment.status == 'searching_driver';
-      if (terminal) _timer?.cancel();
     } on ShipmentApiException catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = error.message);

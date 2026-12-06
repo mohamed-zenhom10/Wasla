@@ -19,7 +19,6 @@ import 'package:main/theme/app_theme.dart';
 const int _maxCargoPhotoBytes = 5 * 1024 * 1024;
 const int _maxCargoPhotoDimension = 1600;
 const int _cargoPhotoQuality = 85;
-const String _bundledGeminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 
 Uint8List? _compressCargoPhotoBytesSync(List<int> input, String contentType) {
   try {
@@ -96,42 +95,29 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
     try {
       final photo = widget.draft.photos.first;
       final service = CargoImageAnalysisService();
-      late final CargoAiAnalysis analysis;
-      final configuredKey = _bundledGeminiApiKey.trim();
-      if (configuredKey.isNotEmpty) {
-        analysis = await service.analyze(
-          imageBytes: photo.bytes,
-          contentType: photo.contentType,
-          geminiApiKey: configuredKey,
-        );
-      } else {
-        try {
-          analysis = await service.analyze(
-            imageBytes: photo.bytes,
-            contentType: photo.contentType,
-          );
-        } on AuthenticatedApiException catch (error) {
-          if (!_canUseLocalGeminiFallback(error)) rethrow;
-          throw StateError(
-            'Gemini key is missing from this build. Add GEMINI_API_KEY to '
-            'lib/gemini-key.json and run with '
-            '--dart-define-from-file=lib/gemini-key.json.',
-          );
-        }
-      }
+      final analysis = await service.analyze(
+        imageBytes: photo.bytes,
+        contentType: photo.contentType,
+      );
       if (!mounted) return;
       widget.draft.applyAiAnalysis(analysis);
       setState(() {});
+    } on CargoAnalysisException catch (error) {
+      _showError('${error.message} (${error.code})', field: 'photos');
+    } on AuthenticatedApiException catch (error) {
+      _showError('Cargo image analysis failed: ${error.message}', field: 'photos');
+    } on TimeoutException catch (error) {
+      final timeoutSeconds = error.duration?.inSeconds ?? 30;
+      _showError(
+        'Cargo image analysis timed out after $timeoutSeconds seconds. Please try again.',
+        field: 'photos',
+      );
     } catch (error) {
       _showError('Cargo image analysis failed. $error', field: 'photos');
     } finally {
       if (mounted) setState(() => _isAnalyzing = false);
     }
   }
-
-  bool _canUseLocalGeminiFallback(AuthenticatedApiException error) =>
-      (error.statusCode == 404 && error.code == 'NOT_FOUND') ||
-      error.code == 'AI_NOT_CONFIGURED';
 
   Future<void> _capturePhoto({
     int? replaceIndex,

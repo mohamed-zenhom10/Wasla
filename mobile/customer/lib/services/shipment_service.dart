@@ -349,6 +349,152 @@ class ShipmentService {
     await _request(method: 'GET', endpoint: '/shipments/$id'),
   );
 
+  /// Submits a review for a shipment
+  Future<ShipmentReview> submitShipmentReview({
+    required String shipmentId,
+    required int rating,
+    int? vehicleRating,
+    int? serviceRating,
+    String? comment,
+    List<String> tagIds = const [],
+  }) async {
+    // Validate main rating
+    if (rating < 1 || rating > 5) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'rating',
+        message: 'Rating must be between 1 and 5.',
+      );
+    }
+    // Validate optional ratings
+    if (vehicleRating != null && (vehicleRating < 1 || vehicleRating > 5)) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'vehicleRating',
+        message: 'Vehicle rating must be between 1 and 5.',
+      );
+    }
+    if (serviceRating != null && (serviceRating < 1 || serviceRating > 5)) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'serviceRating',
+        message: 'Service rating must be between 1 and 5.',
+      );
+    }
+    // Validate comment length
+    if (comment != null && comment.length > 500) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'comment',
+        message: 'Comment must not exceed 500 characters.',
+      );
+    }
+    // Validate tag count
+    if (tagIds.length > 10) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'tagIds',
+        message: 'Maximum 10 tags allowed.',
+      );
+    }
+
+    final body = <String, dynamic>{
+      'rating': rating,
+      ...?vehicleRating != null ? {'vehicleRating': vehicleRating} : null,
+      ...?serviceRating != null ? {'serviceRating': serviceRating} : null,
+      ...?comment != null && comment.isNotEmpty ? {'comment': comment} : null,
+      ...?tagIds.isNotEmpty ? {'tagIds': tagIds} : null,
+    };
+
+    final response = await _request(
+      method: 'POST',
+      endpoint: '/shipments/$shipmentId/review',
+      body: body,
+    );
+
+    final reviewMap = response['review'];
+    if (reviewMap is! Map) {
+      throw const ShipmentApiException(
+        code: 'INVALID_RESPONSE',
+        message: 'Review response is missing review data.',
+      );
+    }
+    return ShipmentReview.fromJson(Map<String, dynamic>.from(reviewMap));
+  }
+
+  /// Submits a review for a shipment group
+  Future<ShipmentReview> submitShipmentGroupReview({
+    required String groupId,
+    required int rating,
+    int? vehicleRating,
+    int? serviceRating,
+    String? comment,
+    List<String> tagIds = const [],
+  }) async {
+    // Validate main rating
+    if (rating < 1 || rating > 5) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'rating',
+        message: 'Rating must be between 1 and 5.',
+      );
+    }
+    // Validate optional ratings
+    if (vehicleRating != null && (vehicleRating < 1 || vehicleRating > 5)) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'vehicleRating',
+        message: 'Vehicle rating must be between 1 and 5.',
+      );
+    }
+    if (serviceRating != null && (serviceRating < 1 || serviceRating > 5)) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'serviceRating',
+        message: 'Service rating must be between 1 and 5.',
+      );
+    }
+    // Validate comment length
+    if (comment != null && comment.length > 500) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'comment',
+        message: 'Comment must not exceed 500 characters.',
+      );
+    }
+    // Validate tag count
+    if (tagIds.length > 10) {
+      throw const ShipmentApiException(
+        code: 'INVALID_INPUT',
+        field: 'tagIds',
+        message: 'Maximum 10 tags allowed.',
+      );
+    }
+
+    final body = <String, dynamic>{
+      'rating': rating,
+      ...?vehicleRating != null ? {'vehicleRating': vehicleRating} : null,
+      ...?serviceRating != null ? {'serviceRating': serviceRating} : null,
+      ...?comment != null && comment.isNotEmpty ? {'comment': comment} : null,
+      ...?tagIds.isNotEmpty ? {'tagIds': tagIds} : null,
+    };
+
+    final response = await _request(
+      method: 'POST',
+      endpoint: '/shipment-groups/$groupId/review',
+      body: body,
+    );
+
+    final reviewMap = response['review'];
+    if (reviewMap is! Map) {
+      throw const ShipmentApiException(
+        code: 'INVALID_RESPONSE',
+        message: 'Review response is missing review data.',
+      );
+    }
+    return ShipmentReview.fromJson(Map<String, dynamic>.from(reviewMap));
+  }
+
   Future<ShipmentPage> getShipments({
     String status = 'active',
     int page = 1,

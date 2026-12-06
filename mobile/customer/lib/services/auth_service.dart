@@ -329,7 +329,40 @@ class AuthService {
     );
   }
 
+  static Future<void> registerDeviceToken({required String fcmToken}) async {
+    try {
+      final platform = defaultTargetPlatform == TargetPlatform.iOS
+          ? 'ios'
+          : defaultTargetPlatform == TargetPlatform.android
+              ? 'android'
+              : 'web';
+      await apiRequest(
+        method: 'PUT',
+        endpoint: '/me/devices',
+        body: {
+          'token': fcmToken,
+          'platform': platform,
+          'app': 'customer',
+        },
+      );
+    } catch (_) {
+      // Best effort device registration
+    }
+  }
+
+  static Future<void> unregisterDeviceToken() async {
+    try {
+      await apiRequest(
+        method: 'DELETE',
+        endpoint: '/me/devices',
+      );
+    } catch (_) {
+      // Best effort device unregistration
+    }
+  }
+
   static Future<AuthResult> logout() async {
+    await unregisterDeviceToken();
     final session = await loadSession();
     final refreshToken = session?.refreshToken;
 

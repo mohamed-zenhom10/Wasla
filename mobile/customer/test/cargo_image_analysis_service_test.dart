@@ -133,97 +133,6 @@ void main() {
     },
   );
 
-  test('uses the Gemini API directly for local debug analysis', () async {
-    final service = CargoImageAnalysisService(
-      client: MockClient((request) async {
-        expect(request.method, 'POST');
-        expect(request.url.host, 'generativelanguage.googleapis.com');
-        expect(request.url.path, contains(':generateContent'));
-        expect(request.url.queryParameters['key'], 'local-test-key');
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        final parts =
-            ((body['contents'] as List).first as Map<String, dynamic>)['parts']
-                as List;
-        final image =
-            (parts[1] as Map<String, dynamic>)['inline_data']
-                as Map<String, dynamic>;
-        expect(image['mime_type'], 'image/jpeg');
-        expect(image['data'], 'AQID');
-
-        return http.Response.bytes(
-          utf8.encode(
-            jsonEncode({
-              'candidates': [
-                {
-                  'content': {
-                    'parts': [
-                      {
-                        'text': jsonEncode({
-                          'recommended_vehicle_type_code': 'small_pickup',
-                          'products': [
-                            {
-                              'item_name': 'كرسي',
-                              'quantity': 1,
-                              'suitable_vehicle_type': 'ربع نقل',
-                              'is_disassemblable': true,
-                              'dimensions_cm': {
-                                'length': 50,
-                                'width': 45,
-                                'height': 90,
-                              },
-                              'disassembled_dimensions_cm': {
-                                'length': 50,
-                                'width': 45,
-                                'height': 15,
-                              },
-                              'packed_dimensions_cm': {
-                                'length': 50,
-                                'width': 45,
-                                'height': 15,
-                              },
-                              'packed_space_m3': {'min': 0.03, 'max': 0.05},
-                              'dimension_source': 'visual_estimate',
-                              'visible_product_reference': '',
-                              'packing_note':
-                                  'تفكيك الأرجل ثم رصها بجانب المقعد',
-                              'estimated_weight_kg': {'min': 5, 'max': 8},
-                              'material': 'خشب',
-                              'confidence': 0.8,
-                            },
-                          ],
-                        }),
-                      },
-                    ],
-                  },
-                },
-              ],
-            }),
-          ),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
-    );
-
-    final analysis = await service.analyze(
-      imageBytes: [1, 2, 3],
-      contentType: 'image/jpeg',
-      geminiApiKey: 'local-test-key',
-    );
-
-    expect(analysis.products, hasLength(1));
-    expect(analysis.recommendedVehicleTypeCode, 'small_pickup');
-    expect(analysis.products.single.name, 'كرسي');
-    expect(analysis.products.single.dimensionsLabel, '50 × 45 × 90');
-    expect(analysis.products.single.isDisassemblable, isTrue);
-    expect(
-      analysis.products.single.disassembledDimensionsLabel,
-      '50 × 45 × 15',
-    );
-    expect(analysis.products.single.packedSpaceLabel, '0.03–0.05');
-    expect(analysis.products.single.weightLabel, '5–8');
-  });
-
   test('rejects malformed analysis responses', () async {
     AuthService.replaceHttpClientForTesting(
       MockClient(
@@ -241,7 +150,36 @@ void main() {
         imageBytes: [1],
         contentType: 'image/png',
       ),
-      throwsA(isA<FormatException>()),
+      throwsA(isA<CargoAnalysisException>()),
+    );
+  });
+
+  test('rejects image larger than 5MB', () async {
+    final largeImage = List<int>.filled(6 * 1024 * 1024, 1);
+    await expectLater(
+      CargoImageAnalysisService().analyze(
+        imageBytes: largeImage,
+        contentType: 'image/jpeg',
+      ),
+      throwsA(isA<CargoAnalysisException>().having(
+        (e) => e.code,
+        'code',
+        'IMAGE_TOO_LARGE',
+      )),
+    );
+  });
+
+  test('rejects invalid content type', () async {
+    await expectLater(
+      CargoImageAnalysisService().analyze(
+        imageBytes: [1, 2, 3],
+        contentType: 'application/pdf',
+      ),
+      throwsA(isA<CargoAnalysisException>().having(
+        (e) => e.code,
+        'code',
+        'INVALID_CONTENT_TYPE',
+      )),
     );
   });
 

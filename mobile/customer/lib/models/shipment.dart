@@ -161,6 +161,46 @@ class ShipmentTimelineEntry {
       );
 }
 
+class ShipmentReview {
+  const ShipmentReview({
+    required this.id,
+    required this.rating,
+    this.vehicleRating,
+    this.serviceRating,
+    this.comment,
+    this.tagIds = const [],
+    this.createdAt,
+  });
+
+  final String id;
+  final int rating;
+  final int? vehicleRating;
+  final int? serviceRating;
+  final String? comment;
+  final List<String> tagIds;
+  final DateTime? createdAt;
+
+  factory ShipmentReview.fromJson(Map<String, dynamic> json) => ShipmentReview(
+    id: json['id']?.toString() ?? '',
+    rating: (json['rating'] as num?)?.toInt() ?? 0,
+    vehicleRating: (json['vehicleRating'] as num?)?.toInt(),
+    serviceRating: (json['serviceRating'] as num?)?.toInt(),
+    comment: json['comment']?.toString(),
+    tagIds: (json['tagIds'] as List?)?.map((e) => e.toString()).toList() ?? [],
+    createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'rating': rating,
+    if (vehicleRating != null) 'vehicleRating': vehicleRating,
+    if (serviceRating != null) 'serviceRating': serviceRating,
+    if (comment != null && comment!.isNotEmpty) 'comment': comment,
+    if (tagIds.isNotEmpty) 'tagIds': tagIds,
+    if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+  };
+}
+
 class Shipment {
   const Shipment({
     required this.id,
@@ -195,6 +235,8 @@ class Shipment {
     this.acceptedQuote,
     this.trip,
     this.timeline = const [],
+    this.canReview = false,
+    this.myReview,
   });
 
   final String id;
@@ -229,6 +271,8 @@ class Shipment {
   final ShipmentQuote? acceptedQuote;
   final ShipmentTrip? trip;
   final List<ShipmentTimelineEntry> timeline;
+  final bool canReview;
+  final ShipmentReview? myReview;
 
   bool get isEditable => status == 'draft' && acceptedQuote == null;
 
@@ -304,6 +348,10 @@ class Shipment {
           ? null
           : ShipmentTrip.fromJson(parseMap(json['trip'])!),
       timeline: parseList(json['timeline'], ShipmentTimelineEntry.fromJson),
+      canReview: json['canReview'] == true,
+      myReview: parseMap(json['myReview']) == null
+          ? null
+          : ShipmentReview.fromJson(parseMap(json['myReview'])!),
     );
   }
 }

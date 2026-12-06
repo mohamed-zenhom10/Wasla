@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/main_button.dart';
+import 'package:main/pages/notifications_page.dart';
 import 'package:main/pages/payment_methods_page.dart';
 import 'package:main/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,11 +116,7 @@ class _ProfileSubpageState extends State<ProfileSubpage> {
       action: 'Add location',
     ),
     ProfileDestination.paymentMethods => const PaymentMethodsPage(),
-    ProfileDestination.notifications => _emptyFeature(
-      icon: Icons.notifications_none,
-      message: 'No notifications yet',
-      detail: 'Updates about your account and trips will appear here.',
-    ),
+    ProfileDestination.notifications => const NotificationsPage(),
     ProfileDestination.safety => _safety(),
     ProfileDestination.helpCenter => _helpCenter(),
     ProfileDestination.language => _languageSettings(),
@@ -555,6 +552,12 @@ class _ProfileSubpageState extends State<ProfileSubpage> {
       value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   void _open(ProfileDestination destination) {
+    if (destination == ProfileDestination.notifications) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const NotificationsPage()),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>

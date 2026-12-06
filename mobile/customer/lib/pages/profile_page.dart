@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/components/main_button.dart';
@@ -5,6 +6,7 @@ import 'package:main/pages/profile_subpages.dart';
 import 'package:main/screens/login_screen.dart';
 import 'package:main/screens/welcome_screen.dart';
 import 'package:main/services/auth_service.dart';
+import 'package:main/services/notification_service.dart';
 import 'package:main/theme/app_theme.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -23,11 +25,21 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _isLoading = false;
   bool _isLoggingOut = false;
   bool _loadRequested = false;
+  int _unreadCount = 0;
+  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
     _scheduleInitialLoad();
+    _scheduleNotificationPolling();
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    _unregisterNotifications();
+    super.dispose();
   }
 
   @override
@@ -46,6 +58,21 @@ class _ProfilePageState extends State<ProfilePage> {
     });
   }
 
+  void _scheduleNotificationPolling() {
+    _pollingTimer?.cancel();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
+      if (!mounted) return;
+      _loadUnreadCount();
+    });
+    // Initial load
+    _loadUnreadCount();
+  }
+
+  void _unregisterNotifications() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
+  }
+
   Future<void> _loadProfile() async {
     setState(() {
       _isLoading = true;
@@ -59,12 +86,23 @@ class _ProfilePageState extends State<ProfilePage> {
         _session = session;
         _isLoading = false;
       });
+      _loadUnreadCount();
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loadError = error;
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final countData = await NotificationService().getUnreadCount();
+      if (!mounted) return;
+      setState(() => _unreadCount = countData.count);
+    } catch (_) {
+      // Best effort
     }
   }
 
@@ -104,6 +142,29 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  Widget _buildNotificationBadge(int count) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: count > 0 ? AppColors.accent : Colors.transparent,
+        shape: BoxShape.circle,
+      ),
+      constraints: const BoxConstraints(
+        minWidth: 16,
+        minHeight: 16,
+      ),
+      child: Text(
+        count > 0 ? '$count' : '',
+        style: const TextStyle(
+          color: AppColors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
@@ -120,9 +181,20 @@ class _ProfilePageState extends State<ProfilePage> {
             trailing: IconButton(
               tooltip: 'Notifications',
               onPressed: () => _openSubpage(ProfileDestination.notifications),
-              icon: const Icon(
-                Icons.notifications_none,
-                color: AppColors.darkGreen,
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(
+                    Icons.notifications_none,
+                    color: AppColors.darkGreen,
+                  ),
+                  if (_unreadCount > 0)
+                    Positioned(
+                      right: -6,
+                      top: -6,
+                      child: _buildNotificationBadge(_unreadCount),
+                    ),
+                ],
               ),
             ),
           ),
