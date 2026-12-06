@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:country_code_picker/country_code_picker.dart';
 import 'package:main/components/auth_components.dart';
-import 'package:main/screens/otp_screen.dart';
+import 'package:main/auth/otp_screen.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/international_phone_number.dart';
 import 'package:main/theme/app_theme.dart';

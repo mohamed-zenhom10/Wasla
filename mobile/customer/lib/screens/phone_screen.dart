@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:main/components/auth_components.dart';
-import 'package:main/screens/otp_screen.dart';
+import 'package:main/auth/otp_screen.dart';
 import 'package:main/theme/app_theme.dart';
 
 class PhoneScreen extends StatefulWidget {

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/services/tomtom_routing_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class CustomerTrackingMap extends StatefulWidget {
   const CustomerTrackingMap({
@@ -242,6 +243,35 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
     return 'ETA $hour:$minute $suffix';
   }
 
+  Future<void> _openInExternalMaps() async {
+    final pickup = _pickup;
+    final dropoff = _dropoff;
+    if (pickup == null || dropoff == null) return;
+
+    final String googleMapsUrl =
+        'https://www.google.com/maps/dir/?api=1&origin=${pickup.latitude},${pickup.longitude}&destination=${dropoff.latitude},${dropoff.longitude}&travelmode=driving';
+    final String appleMapsUrl =
+        'http://maps.apple.com/?saddr=${pickup.latitude},${pickup.longitude}&daddr=${dropoff.latitude},${dropoff.longitude}&dirflg=d';
+    final String wazeUrl =
+        'https://waze.com/ul?ll=${dropoff.latitude},${dropoff.longitude}&navigate=yes';
+
+    final List<String> urls = [googleMapsUrl, appleMapsUrl, wazeUrl];
+
+    for (final url in urls) {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        return;
+      }
+    }
+
+    // Fallback to Google Maps web if no app can handle it
+    final fallbackUri = Uri.parse(googleMapsUrl);
+    if (await canLaunchUrl(fallbackUri)) {
+      await launchUrl(fallbackUri, mode: LaunchMode.externalApplication);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pickup = _pickup;
@@ -413,6 +443,13 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
                   stageLabel: _stageLabel,
                 ),
               ),
+            if (_pickup != null && _dropoff != null)
+              Positioned(
+                left: 14,
+                right: 14,
+                bottom: _route != null ? 110 : 14,
+                child: _OpenInMapsButton(onPressed: _openInExternalMaps),
+              ),
           ],
         ),
       ),
@@ -555,6 +592,35 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
     final minute = arrival.minute.toString().padLeft(2, '0');
     final suffix = arrival.hour < 12 ? 'AM' : 'PM';
     return 'ETA $hour:$minute $suffix';
+  }
+
+  Future<void> _openInExternalMaps() async {
+    final pickup = widget.pickup;
+    final destination = widget.destination;
+    if (pickup == null || destination == null) return;
+
+    final String googleMapsUrl =
+        'https://www.google.com/maps/dir/?api=1&origin=${pickup.latitude},${pickup.longitude}&destination=${destination.latitude},${destination.longitude}&travelmode=driving';
+    final String appleMapsUrl =
+        'http://maps.apple.com/?saddr=${pickup.latitude},${pickup.longitude}&daddr=${destination.latitude},${destination.longitude}&dirflg=d';
+    final String wazeUrl =
+        'https://waze.com/ul?ll=${destination.latitude},${destination.longitude}&navigate=yes';
+
+    final List<String> urls = [googleMapsUrl, appleMapsUrl, wazeUrl];
+
+    for (final url in urls) {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+        return;
+      }
+    }
+
+    // Fallback to Google Maps web if no app can handle it
+    final fallbackUri = Uri.parse(googleMapsUrl);
+    if (await canLaunchUrl(fallbackUri)) {
+      await launchUrl(fallbackUri, mode: LaunchMode.externalApplication);
+    }
   }
 
   List<Marker> get _markers => [
@@ -746,6 +812,13 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
                 eta: _eta,
                 stageLabel: 'Route estimate',
               ),
+            ),
+          if (widget.pickup != null && widget.destination != null)
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: _route != null ? 110 : 14,
+              child: _OpenInMapsButton(onPressed: _openInExternalMaps),
             ),
           Positioned(
             left: 14,
@@ -1019,6 +1092,40 @@ class _RouteSummary extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _OpenInMapsButton extends StatelessWidget {
+  const _OpenInMapsButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xF20E1721),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.open_in_new, size: 16, color: Color(0xFF55E6B1)),
+                const SizedBox(width: 8),
+                const Text(
+                  'Open in Maps',
+                  style: TextStyle(
+                    color: Color(0xFF55E6B1),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class _RouteStat extends StatelessWidget {

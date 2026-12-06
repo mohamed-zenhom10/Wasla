@@ -141,6 +141,7 @@ Future<void> _withdrawPrice() async {
     if (mounted) {
       await restartShipmentFlowFromFirstStep(
         context,
+        shipment: _shipment,
         onCatalogError: (message) {
           if (mounted) {
             setState(() => _errorMessage = message);
@@ -153,6 +154,7 @@ Future<void> _withdrawPrice() async {
   Future<void> _editDraft(Shipment shipment) async {
     await restartShipmentFlowFromFirstStep(
       context,
+      shipment: shipment,
       onCatalogError: (message) {
         if (mounted) {
           setState(() => _errorMessage = message);
