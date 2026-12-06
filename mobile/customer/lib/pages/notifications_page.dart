@@ -141,70 +141,84 @@ class _NotificationsPageState extends State<NotificationsPage> {
       ),
       body: RefreshIndicator(
         onRefresh: () => _load(refresh: true),
-        child: _error != null && _notifications.isEmpty
-            ? SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: Container(
-                  height: MediaQuery.of(context).size.height - 200,
-                  alignment: Alignment.center,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.error_outline, size: 64, color: AppColors.accent),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Failed to load notifications',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.headingSm,
-                      ),
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: AppTypography.bodySm.copyWith(color: AppColors.gray),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      ElevatedButton(
-                        onPressed: () => _load(refresh: true),
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : _notifications.isEmpty && !_isLoading
-                ? SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    child: Container(
-                      height: MediaQuery.of(context).size.height - 200,
-                      alignment: Alignment.center,
-                      child: _buildEmpty(),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    itemCount: _notifications.length + (_hasMore ? 1 : 0),
-                    separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-                    itemBuilder: (context, index) {
-                      if (index == _notifications.length) {
-                        _load();
-                        return const Padding(
-                          padding: EdgeInsets.all(16.0),
-                          child: Center(child: CircularProgressIndicator()),
-                        );
-                      }
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final minHeight = constraints.maxHeight;
+            final showError = _error != null && _notifications.isEmpty;
+            final showEmpty = _notifications.isEmpty && !_isLoading && !showError;
 
-                      final item = _notifications[index];
-                      return _NotificationTile(
-                        item: item,
-                        onTap: () => _handleNotificationTap(item),
-                      );
-                    },
-                  ),
+            if (showError) {
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                children: [
+                  SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+                  _buildError(),
+                ],
+              );
+            } else if (showEmpty) {
+              return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                children: [
+                  SizedBox(height: MediaQuery.of(context).size.height * 0.2),
+                  _buildEmpty(),
+                ],
+              );
+            } else {
+              return ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                itemCount: _notifications.length + (_hasMore ? 1 : 0),
+                separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+                itemBuilder: (context, index) {
+                  if (index == _notifications.length) {
+                    _load();
+                    return const Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+
+                  final item = _notifications[index];
+                  return _NotificationTile(
+                    item: item,
+                    onTap: () => _handleNotificationTap(item),
+                  );
+                },
+              );
+            }
+          },
+        ),
       ),
+    );
+  }
+
+  Widget _buildError() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Icon(Icons.error_outline, size: 64, color: AppColors.accent),
+        const SizedBox(height: 16),
+        Text(
+          'Failed to load notifications',
+          textAlign: TextAlign.center,
+          style: AppTypography.headingSm,
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            _error!,
+            textAlign: TextAlign.center,
+            style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+          ),
+        ),
+        const SizedBox(height: 24),
+        ElevatedButton(
+          onPressed: () => _load(refresh: true),
+          child: const Text('Retry'),
+        ),
+      ],
     );
   }
 
