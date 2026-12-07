@@ -7,7 +7,9 @@ import 'package:main/services/notification_service.dart';
 import 'package:main/theme/app_theme.dart';
 
 class NotificationsPage extends StatefulWidget {
-  const NotificationsPage({super.key});
+  const NotificationsPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
@@ -124,6 +126,59 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final showError = _error != null && _notifications.isEmpty;
+    final showEmpty = _notifications.isEmpty && !_isLoading && !showError;
+
+    if (widget.embedded) {
+      // When embedded inside another scrollable (like ProfileSubpage),
+      // don't use RefreshIndicator or another scrollable - just return a Column
+      // that the parent can scroll
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_isLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: CircularProgressIndicator(color: AppColors.accent)),
+            )
+          else if (showError)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+              child: _buildError(),
+            )
+          else if (showEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+              child: _buildEmpty(),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              itemCount: _notifications.length + (_hasMore ? 1 : 0),
+              separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+              itemBuilder: (context, index) {
+                if (index == _notifications.length) {
+                  _load();
+                  return const Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+
+                final item = _notifications[index];
+                return _NotificationTile(
+                  item: item,
+                  onTap: () => _handleNotificationTap(item),
+                );
+              },
+            ),
+        ],
+      );
+    }
+
+    // Standalone page with Scaffold and AppBar
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: AppBar(
@@ -143,50 +198,49 @@ class _NotificationsPageState extends State<NotificationsPage> {
         onRefresh: () => _load(refresh: true),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final minHeight = constraints.maxHeight;
-            final showError = _error != null && _notifications.isEmpty;
-            final showEmpty = _notifications.isEmpty && !_isLoading && !showError;
+            return showError
+                ? SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: constraints.maxHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                        child: Center(child: _buildError()),
+                      ),
+                    ),
+                  )
+                : showEmpty
+                    ? SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: SizedBox(
+                          height: constraints.maxHeight,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                            child: Center(child: _buildEmpty()),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        itemCount: _notifications.length + (_hasMore ? 1 : 0),
+                        separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+                        itemBuilder: (context, index) {
+                          if (index == _notifications.length) {
+                            _load();
+                            return const Padding(
+                              padding: EdgeInsets.all(16.0),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          }
 
-            if (showError) {
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-                children: [
-                  SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-                  _buildError(),
-                ],
-              );
-            } else if (showEmpty) {
-              return ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-                children: [
-                  SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-                  _buildEmpty(),
-                ],
-              );
-            } else {
-              return ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                itemCount: _notifications.length + (_hasMore ? 1 : 0),
-                separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-                itemBuilder: (context, index) {
-                  if (index == _notifications.length) {
-                    _load();
-                    return const Padding(
-                      padding: EdgeInsets.all(16.0),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-
-                  final item = _notifications[index];
-                  return _NotificationTile(
-                    item: item,
-                    onTap: () => _handleNotificationTap(item),
-                  );
-                },
-              );
-            }
+                          final item = _notifications[index];
+                          return _NotificationTile(
+                            item: item,
+                            onTap: () => _handleNotificationTap(item),
+                          );
+                        },
+                      );
           },
         ),
       ),

@@ -183,7 +183,7 @@ class HomeScreenState extends State<HomeScreen> {
       ..dropoffLongitude = _destinationPoint?.longitude
       ..useAiEstimate = useAiEstimate
       ..catalog = _catalog
-      ..paymentMethod = _wallet?.defaultPaymentMethod;
+      ..paymentMethod = _wallet?.defaultPaymentMethod ?? 'cash';
     if (draft.paymentMethod == 'wallet') {
       final balance = double.tryParse(_wallet?.balance ?? '0') ?? 0;
       if (balance < 0) {
@@ -197,11 +197,19 @@ class HomeScreenState extends State<HomeScreen> {
         return;
       }
     }
-    setState(
-      () => _activeBookingDrafts = _hasBookingData(draft)
-          ? [draft]
-          : <CargoOrderDraft>[],
-    );
+    // Add draft to the list instead of replacing - each draft is independent
+    setState(() {
+      if (_hasBookingData(draft)) {
+        // Check if a draft with the same shipment already exists
+        final alreadyExists = _activeBookingDrafts.any(
+          (existing) => existing.shipment?.id == draft.shipment?.id,
+        );
+        if (!alreadyExists) {
+          _activeBookingDrafts.add(draft);
+        }
+      }
+      // If draft has no data, don't clear existing drafts - just don't add a new one
+    });
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => useAiEstimate
@@ -317,7 +325,19 @@ class HomeScreenState extends State<HomeScreen> {
                 destination: _destinationPoint,
                 height: 250,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _pickLocation(isPickup: true),
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Choose on map'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.darkGreen,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'Where are you moving\nsomething?',
                 style: TextStyle(

@@ -50,6 +50,10 @@ class _ProfileSubpageState extends State<ProfileSubpage> {
     setState(() => _language = savedLanguage);
   }
 
+  Widget _notificationsPage() {
+    return const NotificationsPage(embedded: true);
+  }
+
   String get _title => switch (widget.destination) {
     ProfileDestination.personalInformation => 'Personal information',
     ProfileDestination.savedLocations => 'Saved locations',
@@ -116,7 +120,7 @@ class _ProfileSubpageState extends State<ProfileSubpage> {
       action: 'Add location',
     ),
     ProfileDestination.paymentMethods => const PaymentMethodsPage(),
-    ProfileDestination.notifications => const NotificationsPage(),
+    ProfileDestination.notifications => _notificationsPage(),
     ProfileDestination.safety => _safety(),
     ProfileDestination.helpCenter => _helpCenter(),
     ProfileDestination.language => _languageSettings(),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/models/shipment.dart';
+import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
@@ -244,6 +245,17 @@ class _ShipmentCard extends StatelessWidget {
             ),
           if (item.customerAmount != null)
             Text('Customer amount: ${item.customerAmount}'),
+          if (item.status == 'searching_driver') ...[
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DriverMatchingPage(shipmentId: item.id),
+                ),
+              ),
+              child: const Text('Resume search'),
+            ),
+          ],
         ],
       ),
     ),

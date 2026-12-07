@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/screens/home_screen.dart';
@@ -82,6 +83,18 @@ void _populateDraftFromShipment(
 
   // Store the shipment reference for potential updates
   draft.shipment = shipment;
+
+  // Preserve photos from the existing shipment
+  // ShipmentPhoto has url/id; copy as CargoPhotoDraft keeping the photo reference
+  if (shipment.photos.isNotEmpty) {
+    for (final photo in shipment.photos) {
+      draft.photos.add(CargoPhotoDraft(
+        bytes: Uint8List(0),
+        contentType: 'image/jpeg',
+        fileName: photo.url,
+      ));
+    }
+  }
 
   // Find category name from catalog
   if (draft.categoryId != null) {

@@ -26,6 +26,7 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
   String? _errorMessage;
   String? _errorCode;
   bool _isLoading = false;
+  String? _walletBalance;
 
   Shipment? get _shipment => widget.draft.shipment;
 
@@ -33,6 +34,24 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
   void initState() {
     super.initState();
     _autoSelectRecommended();
+    _loadWalletBalance();
+  }
+
+  Future<void> _loadWalletBalance() async {
+    try {
+      final wallet = await _walletService.getWallet();
+      if (mounted) {
+        setState(() {
+          _walletBalance = wallet.balance;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _walletBalance = '0';
+        });
+      }
+    }
   }
 
   void _autoSelectRecommended() {
@@ -232,6 +251,11 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
   Widget build(BuildContext context) {
     final shipment = _shipment;
     final quotes = shipment?.quotes ?? const <ShipmentQuote>[];
+    final paymentMethod = widget.draft.paymentMethod ?? 'cash';
+    final isWallet = paymentMethod == 'wallet';
+    final balance = double.tryParse(_walletBalance ?? '0') ?? 0;
+    final isNegative = balance < 0;
+
     return Scaffold(
       backgroundColor: AppColors.white,
       body: SafeArea(
@@ -257,6 +281,42 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                     style: AppTypography.bodySm,
                     textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 8),
+                  // Wallet balance indicator at price selection stage
+                  if (isWallet) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isNegative ? const Color(0xFFFFF2EF) : AppColors.light,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isNegative ? AppColors.accent : AppColors.borderLight,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.account_balance_wallet,
+                            size: 16,
+                            color: isNegative ? AppColors.accent : AppColors.darkGreen,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isNegative
+                                  ? 'Wallet balance: $_walletBalance EGP (negative) — Top up before confirming price'
+                                  : 'Wallet balance: $_walletBalance EGP',
+                              style: AppTypography.bodySm.copyWith(
+                                color: isNegative ? AppColors.accent : AppColors.darkGreen,
+                                fontWeight: isNegative ? FontWeight.w600 : FontWeight.normal,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   const SizedBox(height: 16),
                   if (_errorMessage != null) ...[
                     _errorCard(_errorMessage!),
@@ -368,12 +428,31 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
     final isAccepted =
         widget.draft.shipment?.acceptedQuote?.id == quote.id ||
         quote.status == 'accepted';
+
+    // Check wallet balance for this quote if wallet payment is selected
+    final paymentMethod = widget.draft.paymentMethod ?? 'cash';
+    final isWallet = paymentMethod == 'wallet';
+    final balance = double.tryParse(_walletBalance ?? '0') ?? 0;
+    final fare = double.tryParse(quote.customerAmount) ?? 0;
+    final isWalletInsufficient = isWallet && balance < fare && balance >= 0;
+    final isWalletNegative = isWallet && balance < 0;
+
     return Card(
-      color: selected ? const Color(0xFFFFF2EF) : AppColors.white,
+      color:
+          isWalletInsufficient
+              ? const Color(0xFFFFF2EF)
+              : selected
+              ? const Color(0xFFFFF2EF)
+              : AppColors.white,
       shape: RoundedRectangleBorder(
         side: BorderSide(
-          color: selected ? AppColors.accent : AppColors.light,
-          width: selected ? 2 : 1,
+          color:
+              isWalletInsufficient
+                  ? AppColors.accent
+                  : selected
+                  ? AppColors.accent
+                  : AppColors.light,
+          width: isWalletInsufficient || selected ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(12),
       ),
@@ -458,6 +537,65 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
               if (isAccepted) ...[
                 const SizedBox(height: 8),
                 Text('Accepted by server', style: AppTypography.labelSm),
+              ],
+              // Wallet balance warning on quote card
+              if (isWalletInsufficient) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF2EF),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.accent),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 14,
+                        color: AppColors.accent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Wallet balance (${_walletBalance ?? '0'} EGP) is lower than this price. Top up or choose cash.',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (isWalletNegative) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF2EF),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.accent),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 14,
+                        color: AppColors.accent,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Wallet balance is negative (${_walletBalance ?? '0'} EGP). Top up before confirming any price.',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ],
           ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:main/components/customer_tracking_map.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/pages/cargo_category_page.dart';
+import 'package:main/screens/home_screen.dart';
 import 'package:main/pages/no_driver_found_page.dart';
 import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/pages/tracking_screen.dart';
@@ -46,6 +47,17 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _handleBackPress() async {
+    // Returning home must not cancel an in-progress driver search.
+    _timer?.cancel();
+    if (mounted) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        (route) => false,
+      );
+    }
   }
 
   Future<void> _refresh({bool silent = false}) async {
@@ -336,7 +348,7 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: _isCancelling ? null : _handleBackPress,
                     tooltip: 'Back',
                     icon: const Icon(Icons.arrow_back, size: 24),
                     constraints: const BoxConstraints(
@@ -444,6 +456,11 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
                       child: Text(
                         _isCancelling ? 'Cancelling...' : 'Cancel and edit',
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _isCancelling ? null : _handleBackPress,
+                      child: const Text('Go to Home'),
                     ),
                   ],
                 ),
