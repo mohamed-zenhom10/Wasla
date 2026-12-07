@@ -3198,16 +3198,38 @@ END$$;
 CREATE TRIGGER trg_dispute_evidence_log AFTER INSERT ON dispute_evidence
     FOR EACH ROW EXECUTE FUNCTION dispute_evidence_log();
 
+CREATE FUNCTION chat_trip_active(p_trip BIGINT, p_group BIGINT, p_driver BIGINT) RETURNS BOOLEAN
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM trips
+        WHERE status NOT IN ('delivered', 'cancelled')
+          AND CASE WHEN p_trip IS NOT NULL THEN id = p_trip ELSE group_id = p_group AND driver_id = p_driver END)
+$$;
+
 CREATE FUNCTION conversations_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.group_id IS NOT NULL AND NOT EXISTS (
            SELECT 1 FROM trips WHERE group_id = NEW.group_id AND driver_id = NEW.driver_id) THEN
         RAISE EXCEPTION 'driver % has no trip in group %', NEW.driver_id, NEW.group_id;
     END IF;
+    NEW.closed_at := CASE WHEN chat_trip_active(NEW.trip_id, NEW.group_id, NEW.driver_id) THEN NULL ELSE now() END;
     RETURN NEW;
 END$$;
 CREATE TRIGGER trg_conversations_guard BEFORE INSERT ON conversations
     FOR EACH ROW EXECUTE FUNCTION conversations_guard();
+
+CREATE FUNCTION conversations_update_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF (to_jsonb(NEW) - 'closed_at') IS DISTINCT FROM (to_jsonb(OLD) - 'closed_at') THEN
+        RAISE EXCEPTION 'conversation % cannot be changed', OLD.id;
+    END IF;
+    IF NEW.closed_at IS DISTINCT FROM OLD.closed_at AND (pg_trigger_depth() < 2 OR OLD.closed_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'conversation % is closed by the database when the trip ends', OLD.id;
+    END IF;
+    RETURN NEW;
+END$$;
+CREATE TRIGGER trg_conversations_update_guard BEFORE UPDATE ON conversations
+    FOR EACH ROW EXECUTE FUNCTION conversations_update_guard();
 
 CREATE FUNCTION messages_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -3215,7 +3237,7 @@ DECLARE
     allowed  BOOLEAN;
 BEGIN
     SELECT * INTO c FROM conversations WHERE id = NEW.conversation_id;
-    IF c.closed_at IS NOT NULL THEN
+    IF c.closed_at IS NOT NULL OR NOT chat_trip_active(c.trip_id, c.group_id, c.driver_id) THEN
         RAISE EXCEPTION 'conversation % is closed', c.id;
     END IF;
     IF c.trip_id IS NOT NULL THEN
@@ -3242,6 +3264,21 @@ BEGIN
 END$$;
 CREATE TRIGGER trg_messages_update_guard BEFORE UPDATE ON messages
     FOR EACH ROW EXECUTE FUNCTION messages_update_guard();
+
+CREATE FUNCTION trips_close_conversation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE conversations
+    SET closed_at = now()
+    WHERE closed_at IS NULL
+      AND (trip_id = NEW.id OR (NEW.group_id IS NOT NULL AND group_id = NEW.group_id AND driver_id = NEW.driver_id))
+      AND NOT chat_trip_active(trip_id, group_id, driver_id);
+    RETURN NULL;
+END$$;
+CREATE TRIGGER trg_trips_close_conversation
+    AFTER UPDATE OF status ON trips
+    FOR EACH ROW
+    WHEN (NEW.status IN ('delivered', 'cancelled') AND OLD.status NOT IN ('delivered', 'cancelled'))
+    EXECUTE FUNCTION trips_close_conversation();
 
 CREATE FUNCTION reviews_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -4640,6 +4677,12 @@ SELECT t.err('outsider cannot write in the group chat', $q$
     INSERT INTO messages (conversation_id, sender_id, body) SELECT id, t.get('cust2'), 'hi' FROM conversations WHERE group_id = t.get('g1')$q$, 'not part of conversation');
 SELECT t.err('image message needs an attachment', $q$
     INSERT INTO messages (conversation_id, sender_id, message_type) SELECT id, t.get('cust'), 'image' FROM conversations WHERE group_id = t.get('g1')$q$, 'ck_message_content');
+SELECT t.err('R07b a message sender cannot change', $q$
+    UPDATE messages SET sender_id = t.get('cust2') WHERE body = 'Gate 3'$q$, 'cannot be edited');
+SELECT t.err('a message text cannot change', $q$ UPDATE messages SET body = 'Edited' WHERE body = 'Gate 3'$q$, 'cannot be edited');
+SELECT t.ok('a message is marked as read', $q$ UPDATE messages SET read_at = now() WHERE body = 'Gate 3'$q$);
+SELECT t.err('read time is set once', $q$
+    UPDATE messages SET read_at = now() + interval '1 hour' WHERE body = 'Gate 3'$q$, 'cannot be edited');
 
 SELECT t.section('payouts & settlements');
 SELECT t.err('a driver cannot request a payout himself', $q$
@@ -5278,16 +5321,11 @@ SELECT t.ok('review', $q$
     INSERT INTO reviews (trip_id, reviewer_id, reviewee_id, rating) VALUES (t.get('h_t2'), t.get('h_c'), t.get('h_d8'), 5)$q$);
 SELECT t.err('R07a a review cannot be edited (author or rating)', $q$
     UPDATE reviews SET reviewer_id = t.get('h_admin') WHERE trip_id = t.get('h_t2')$q$, 'append-only');
-SELECT t.ok('conversation and message', $q$
-    WITH c AS (INSERT INTO conversations (trip_id) VALUES (t.get('h_t2')) RETURNING id) SELECT t.set('h_conv', id) FROM c;
-    INSERT INTO messages (conversation_id, sender_id, body) VALUES (t.get('h_conv'), t.get('h_c'), 'Original')$q$);
-SELECT t.err('R07b a message sender cannot change', $q$
-    UPDATE messages SET sender_id = t.get('h_admin') WHERE conversation_id = t.get('h_conv')$q$, 'cannot be edited');
-SELECT t.err('a message text cannot change', $q$
-    UPDATE messages SET body = 'Edited' WHERE conversation_id = t.get('h_conv')$q$, 'cannot be edited');
-SELECT t.ok('a message is marked as read', $q$ UPDATE messages SET read_at = now() WHERE conversation_id = t.get('h_conv')$q$);
-SELECT t.err('read time is set once', $q$
-    UPDATE messages SET read_at = now() + interval '1 hour' WHERE conversation_id = t.get('h_conv')$q$, 'cannot be edited');
+SELECT t.ok('conversation of a delivered trip', $q$
+    WITH c AS (INSERT INTO conversations (trip_id) VALUES (t.get('h_t2')) RETURNING id) SELECT t.set('h_conv', id) FROM c$q$);
+SELECT t.eq('it starts closed', (SELECT (closed_at IS NOT NULL)::text FROM conversations WHERE id = t.get('h_conv')), 'true');
+SELECT t.err('no message after the trip', $q$
+    INSERT INTO messages (conversation_id, sender_id, body) VALUES (t.get('h_conv'), t.get('h_c'), 'Hello')$q$, 'is closed');
 
 SELECT t.err('R09a no forged shipment history', $q$
     INSERT INTO shipment_status_history (shipment_id, from_status, to_status, change_source, reason)
@@ -5609,10 +5647,51 @@ SELECT t.eq('both group trips and shipments cancelled',
     (SELECT string_agg(DISTINCT status, ',') FROM trips WHERE group_id = t.get('i_g2')) || '/' ||
     (SELECT string_agg(DISTINCT status, ',') FROM shipments WHERE group_id = t.get('i_g2')), 'cancelled/cancelled');
 
+SELECT t.section('chat closes with the trip');
+SELECT t.set('ch_d', t.mk_driver('Chat Driver', '+201900000021')); SELECT t.approve_driver(t.get('ch_d'), t.get('i_admin'));
+SELECT t.set('ch_t', t.assign(t.ready_shipment(t.get('i_c'), 'cash', 300), t.get('ch_d')));
+SELECT t.ok('a chat for the trip', $q$
+    WITH x AS (INSERT INTO conversations (trip_id) VALUES (t.get('ch_t')) RETURNING id) SELECT t.set('ch_conv', id) FROM x$q$);
+SELECT t.eq('it starts open', (SELECT (closed_at IS NULL)::text FROM conversations WHERE id = t.get('ch_conv')), 'true');
+SELECT t.err('the backend cannot close it', $q$
+    UPDATE conversations SET closed_at = now() WHERE id = t.get('ch_conv')$q$, 'closed by the database');
+SELECT t.err('or move it to another trip', $q$
+    UPDATE conversations SET trip_id = t.get('h_t2') WHERE id = t.get('ch_conv')$q$, 'cannot be changed');
+SELECT t.ok('both sides write', $q$
+    INSERT INTO messages (conversation_id, sender_id, body)
+    VALUES (t.get('ch_conv'), t.get('i_c'), 'Gate 2'), (t.get('ch_conv'), t.get('ch_d'), 'On my way')$q$);
+SELECT t.ok('the driver cancels', $q$
+    SELECT t.act(t.get('ch_d'), 'driver'); UPDATE trips SET status = 'cancelled' WHERE id = t.get('ch_t'); SELECT t.sys()$q$);
+SELECT t.eq('the chat closed with the trip', (SELECT (closed_at IS NOT NULL)::text FROM conversations WHERE id = t.get('ch_conv')), 'true');
+SELECT t.err('no message after that', $q$
+    INSERT INTO messages (conversation_id, sender_id, body) VALUES (t.get('ch_conv'), t.get('i_c'), 'Hello?')$q$, 'is closed');
+SELECT t.err('and it cannot be opened again', $q$
+    UPDATE conversations SET closed_at = NULL WHERE id = t.get('ch_conv')$q$, 'closed by the database');
+SELECT t.eq('the old messages stay', (SELECT count(*)::text FROM messages WHERE conversation_id = t.get('ch_conv')), '2');
+
+SELECT t.set('ch_g', t.mk_group(t.get('i_c'), 0));
+SELECT t.set('ch_ga', t.mk_shipment(t.get('i_c'), 'cash', 0, t.get('ch_g'), 1));
+SELECT t.set('ch_gb', t.mk_shipment(t.get('i_c'), 'cash', 0, t.get('ch_g'), 2));
+SELECT t.accept(t.mk_quote(t.get('ch_ga'), 300)); SELECT t.accept(t.mk_quote(t.get('ch_gb'), 300));
+SELECT t.request(t.get('ch_ga')), t.request(t.get('ch_gb'));
+SELECT t.set('ch_gta', t.assign(t.get('ch_ga'), t.get('ch_d'))), t.set('ch_gtb', t.assign(t.get('ch_gb'), t.get('ch_d')));
+SELECT t.ok('one chat for the grouped order', $q$
+    WITH x AS (INSERT INTO conversations (group_id, driver_id) VALUES (t.get('ch_g'), t.get('ch_d')) RETURNING id)
+    SELECT t.set('ch_gconv', id) FROM x$q$);
+SELECT t.ok('the first stop is delivered', $q$ SELECT t.deliver(t.get('ch_gta'))$q$);
+SELECT t.eq('the chat stays open for the second stop',
+    (SELECT (closed_at IS NULL)::text FROM conversations WHERE id = t.get('ch_gconv')), 'true');
+SELECT t.ok('they still write', $q$
+    INSERT INTO messages (conversation_id, sender_id, body) VALUES (t.get('ch_gconv'), t.get('i_c'), 'Second door')$q$);
+SELECT t.ok('the last stop is delivered', $q$ SELECT t.deliver(t.get('ch_gtb'))$q$);
+SELECT t.eq('now the chat is closed', (SELECT (closed_at IS NOT NULL)::text FROM conversations WHERE id = t.get('ch_gconv')), 'true');
+SELECT t.err('and takes no message', $q$
+    INSERT INTO messages (conversation_id, sender_id, body) VALUES (t.get('ch_gconv'), t.get('ch_d'), 'Done')$q$, 'is closed');
+
 SELECT count(*) FILTER(WHERE ok) AS passed,count(*) FILTER(WHERE NOT ok) AS failed,count(*) AS total FROM t.results;
 SELECT n,name,detail FROM t.results WHERE NOT ok ORDER BY n;
-DO $$ BEGIN IF (SELECT count(*) FROM t.results)<>584 OR EXISTS(SELECT 1 FROM t.results WHERE NOT ok)
- THEN RAISE EXCEPTION 'BASELINE_FAILED: expected 584 passed and 0 failed'; END IF; END$$;
+DO $$ BEGIN IF (SELECT count(*) FROM t.results)<>603 OR EXISTS(SELECT 1 FROM t.results WHERE NOT ok)
+ THEN RAISE EXCEPTION 'BASELINE_FAILED: expected 603 passed and 0 failed'; END IF; END$$;
 \set ON_ERROR_STOP on
 \encoding UTF8
 \pset pager off
@@ -5632,8 +5711,8 @@ BEGIN
     IF to_regclass('t.results') IS NULL OR to_regprocedure('t.mk_group(bigint,integer)') IS NULL THEN
         RAISE EXCEPTION 'Original test helpers are missing. Run the original test suite first.';
     END IF;
-    IF (SELECT count(*) FROM t.results) <> 584 OR EXISTS (SELECT 1 FROM t.results WHERE NOT ok) THEN
-        RAISE EXCEPTION 'Expected the baseline: 584 passed and 0 failed.';
+    IF (SELECT count(*) FROM t.results) <> 603 OR EXISTS (SELECT 1 FROM t.results WHERE NOT ok) THEN
+        RAISE EXCEPTION 'Expected the baseline: 603 passed and 0 failed.';
     END IF;
 END$$;
 
@@ -6167,4 +6246,4 @@ DO $$ BEGIN RAISE EXCEPTION 'UNIFIED_CHECKS_FAILED: inspect the case results abo
 
 CREATE TABLE t.unified_validation (version text PRIMARY KEY, checked_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO t.unified_validation(version) VALUES ('1.0');
-\echo UNIFIED_FUNCTIONAL_COMPLETE - baseline 584 + review 22 + unified 24. Concurrency separate.
+\echo UNIFIED_FUNCTIONAL_COMPLETE - baseline 603 + review 22 + unified 24. Concurrency separate.
