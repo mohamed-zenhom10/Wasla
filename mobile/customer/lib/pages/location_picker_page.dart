@@ -349,10 +349,16 @@ class LocationService {
 }
 
 class LocationPickerPage extends StatefulWidget {
-  const LocationPickerPage({super.key, required this.title, this.initialPoint});
+  const LocationPickerPage({
+    super.key,
+    required this.title,
+    this.initialPoint,
+    this.readOnly = false,
+  });
 
   final String title;
   final LatLng? initialPoint;
+  final bool readOnly;
 
   @override
   State<LocationPickerPage> createState() => _LocationPickerPageState();
@@ -526,7 +532,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                   initialZoom: 15,
                   minZoom: 3,
                   maxZoom: 19,
-                  onPositionChanged: _onPositionChanged,
+                  onPositionChanged: widget.readOnly ? null : _onPositionChanged,
                 ),
                 children: [
                   if (TomTomRoutingService.apiKey.isNotEmpty)
@@ -548,29 +554,31 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
             ),
           ),
 
-          // Center pin (its tip sits on the map center)
-          const IgnorePointer(
-            child: Center(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: 44),
-                child: Icon(
-                  Icons.location_on,
-                  size: 44,
-                  color: _mapAccent,
-                  shadows: [
-                    Shadow(color: _night, blurRadius: 10, offset: Offset(0, 3)),
-                  ],
+          if (!widget.readOnly)
+            // Center pin (its tip sits on the map center)
+            const IgnorePointer(
+              child: Center(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 44),
+                  child: Icon(
+                    Icons.location_on,
+                    size: 44,
+                    color: _mapAccent,
+                    shadows: [
+                      Shadow(color: _night, blurRadius: 10, offset: Offset(0, 3)),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
 
-          // Top: back button + search + results
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Column(
-                children: [
+          if (!widget.readOnly)
+            // Top: back button + search + results
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Column(
+                  children: [
                   Row(
                     children: [
                       Material(
@@ -766,6 +774,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
             ),
           ),
 
+          if (!widget.readOnly)
           // Bottom confirm card
           Align(
             alignment: Alignment.bottomCenter,

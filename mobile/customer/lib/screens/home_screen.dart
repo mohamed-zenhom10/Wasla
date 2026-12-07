@@ -329,9 +329,16 @@ class HomeScreenState extends State<HomeScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: () => _pickLocation(isPickup: true),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => LocationPickerPage(
+                        title: 'Map view',
+                        readOnly: true,
+                      ),
+                    ),
+                  ),
                   icon: const Icon(Icons.map_outlined, size: 18),
-                  label: const Text('Choose on map'),
+                  label: const Text('View map'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.darkGreen,
                   ),

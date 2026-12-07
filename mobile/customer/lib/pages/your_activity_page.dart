@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/models/shipment.dart';
+import 'package:main/pages/chat_page.dart';
 import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/pages/shipment_details_page.dart';
+import 'package:main/services/chat_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
 import 'package:main/utils/pickup_time.dart';
@@ -227,21 +229,131 @@ class _ShipmentCard extends StatelessWidget {
             ),
           if (item.customerAmount != null)
             Text('Customer amount: ${item.customerAmount}'),
-          if (item.status == 'searching_driver') ...[
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => DriverMatchingPage(shipmentId: item.id),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (item.status == 'searching_driver')
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => DriverMatchingPage(shipmentId: item.id),
+                    ),
+                  ),
+                  child: const Text('Resume search'),
                 ),
-              ),
-              child: const Text('Resume search'),
-            ),
-          ],
+              const Spacer(),
+              _ChatBadgeButton(shipmentId: item.id, chat: item.chat),
+            ],
+          ),
         ],
       ),
     ),
   );
+}
+
+class _ChatBadgeButton extends StatefulWidget {
+  const _ChatBadgeButton({
+    required this.shipmentId,
+    this.chat,
+  });
+
+  final String shipmentId;
+  final Map<String, dynamic>? chat;
+
+  @override
+  State<_ChatBadgeButton> createState() => _ChatBadgeButtonState();
+}
+
+class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
+  final _chatService = ChatService();
+  int _unreadCount = 0;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // If chat metadata is available from shipment, use it immediately
+    final chatUnreadCount = widget.chat?['unreadCount'];
+    if (chatUnreadCount is int) {
+      _unreadCount = chatUnreadCount;
+      _loading = false;
+    } else {
+      _loadUnreadCount();
+    }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final meta = await _chatService.getShipmentChatMeta(widget.shipmentId);
+      if (mounted) {
+        setState(() {
+          _unreadCount = meta.unreadCount;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _onChatOpened() async {
+    // Wait for chat page to close and then refresh unread count
+    await _loadUnreadCount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = _loading
+        ? 'Chat'
+        : _unreadCount > 0
+            ? 'Chat ($_unreadCount)'
+            : 'Chat';
+
+    return OutlinedButton.icon(
+      onPressed: _loading
+          ? null
+          : () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChatPage(shipmentId: widget.shipmentId),
+                ),
+              );
+              // Refresh unread count after returning from chat
+              await _onChatOpened();
+            },
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(Icons.chat_bubble_outline),
+          if (!_loading && _unreadCount > 0)
+            Positioned(
+              right: -6,
+              top: -6,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(
+                  color: AppColors.accent,
+                  shape: BoxShape.circle,
+                ),
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                child: Text(
+                  _unreadCount > 9 ? '9+' : '$_unreadCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+        ],
+      ),
+      label: Text(label),
+    );
+  }
 }
 
 class _EmptyActivity extends StatelessWidget {

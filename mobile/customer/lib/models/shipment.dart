@@ -237,6 +237,7 @@ class Shipment {
     this.timeline = const [],
     this.canReview = false,
     this.myReview,
+    this.chat,
   });
 
   final String id;
@@ -273,6 +274,7 @@ class Shipment {
   final List<ShipmentTimelineEntry> timeline;
   final bool canReview;
   final ShipmentReview? myReview;
+  final Map<String, dynamic>? chat;
 
   bool get isEditable => status == 'draft' && acceptedQuote == null;
 
@@ -349,6 +351,7 @@ class Shipment {
           : ShipmentTrip.fromJson(parseMap(json['trip'])!),
       timeline: parseList(json['timeline'], ShipmentTimelineEntry.fromJson),
       canReview: json['canReview'] == true,
+      chat: json['chat'] is Map ? Map<String, dynamic>.from(json['chat'] as Map) : null,
       myReview: parseMap(json['myReview']) == null
           ? null
           : ShipmentReview.fromJson(parseMap(json['myReview'])!),
@@ -429,6 +432,7 @@ class ShipmentListItem {
     this.pickupWindowStart,
     this.vehicleTypeId,
     this.customerAmount,
+    this.chat,
   });
 
   final String id;
@@ -438,6 +442,7 @@ class ShipmentListItem {
   final DateTime? pickupWindowStart;
   final String? vehicleTypeId;
   final String? customerAmount;
+  final Map<String, dynamic>? chat;
 
   factory ShipmentListItem.fromJson(Map<String, dynamic> json) =>
       ShipmentListItem(
@@ -450,6 +455,7 @@ class ShipmentListItem {
         ),
         vehicleTypeId: json['vehicleTypeId']?.toString(),
         customerAmount: json['customerAmount']?.toString(),
+        chat: json['chat'] is Map ? Map<String, dynamic>.from(json['chat'] as Map) : null,
       );
 
   static String? _nestedAddress(Object? nested, Object? direct) {

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/models/shipment.dart';
+import 'package:main/pages/chat_page.dart';
 import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/screens/home_screen.dart';
 import 'package:main/pages/review_tags_page.dart';
+import 'package:main/services/chat_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
@@ -279,6 +281,8 @@ Future<void> _withdrawPrice() async {
         ),
         const SizedBox(height: 8),
       ],
+      const SizedBox(height: 12),
+        _ChatBadgeButton(shipmentId: shipment.id, chat: shipment.chat),
       const SizedBox(height: 18),
       if (!widget.readOnly &&
       shipment.status != 'cancelled' &&
@@ -364,4 +368,109 @@ Future<void> _withdrawPrice() async {
     padding: const EdgeInsets.all(16),
     child: Text(message, style: AppTypography.bodySm),
   );
+}
+
+class _ChatBadgeButton extends StatefulWidget {
+  const _ChatBadgeButton({
+    required this.shipmentId,
+    this.chat,
+  });
+
+  final String shipmentId;
+  final Map<String, dynamic>? chat;
+
+  @override
+  State<_ChatBadgeButton> createState() => _ChatBadgeButtonState();
+}
+
+class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
+  final _chatService = ChatService();
+  int _unreadCount = 0;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // If chat metadata is available from shipment, use it immediately
+    final chatUnreadCount = widget.chat?['unreadCount'];
+    if (chatUnreadCount is int) {
+      _unreadCount = chatUnreadCount;
+      _loading = false;
+    } else {
+      _loadUnreadCount();
+    }
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final meta = await _chatService.getShipmentChatMeta(widget.shipmentId);
+      if (mounted) {
+        setState(() {
+          _unreadCount = meta.unreadCount;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _onChatOpened() async {
+    // Wait for chat page to close and then refresh unread count
+    await _loadUnreadCount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = _loading
+        ? 'Chat'
+        : _unreadCount > 0
+            ? 'Chat ($_unreadCount)'
+            : 'Chat';
+
+    return OutlinedButton.icon(
+      onPressed: _loading
+          ? null
+          : () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChatPage(shipmentId: widget.shipmentId),
+                ),
+              );
+              // Refresh unread count after returning from chat
+              await _onChatOpened();
+            },
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(Icons.chat_bubble_outline),
+          if (!_loading && _unreadCount > 0)
+            Positioned(
+              right: -6,
+              top: -6,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(
+                  color: AppColors.accent,
+                  shape: BoxShape.circle,
+                ),
+                constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                child: Text(
+                  _unreadCount > 9 ? '9+' : '$_unreadCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+        ],
+      ),
+      label: Text(label),
+    );
+  }
 }
