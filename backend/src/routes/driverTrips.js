@@ -1,5 +1,5 @@
 import express, { Router } from 'express';
-import { withTransaction } from '../db.js';
+import { query, withTransaction } from '../db.js';
 import { AppError } from '../errors.js';
 import { bodyOf } from '../lib/fields.js';
 import {
@@ -20,6 +20,7 @@ import {
 } from '../lib/trips.js';
 import { readReview, submitReview } from '../lib/reviews.js';
 import { notifyTrip } from '../lib/notifications.js';
+import { addChatRoutes } from '../lib/chat.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -443,6 +444,15 @@ router.post('/trips/:id/review', async (req, res) => {
   });
   res.status(201).json({ trip: await loadTrip(id, req.user.id, baseUrl(req)) });
 });
+
+addChatRoutes(router, '/trips/:id', 'trip', async (req) => {
+  const id = cleanId(req.params.id);
+  const { rows: [own] } = await query('SELECT 1 FROM trips WHERE id = $1 AND driver_id = $2', [id, req.user.id]);
+  if (!own) {
+    throw new AppError(404, 'NOT_FOUND', 'Trip not found');
+  }
+  return id;
+}, (req) => actorOf(req), baseUrl);
 
 router.post('/trips/:id/cancel', async (req, res) => {
   const id = cleanId(req.params.id);

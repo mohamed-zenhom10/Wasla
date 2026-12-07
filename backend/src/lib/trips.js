@@ -3,6 +3,7 @@ import { AppError } from '../errors.js';
 import { imageUrl } from './storage.js';
 import { POINT_SQL } from './route.js';
 import { reviewInfo, toRating } from './reviews.js';
+import { chatSummary } from './chat.js';
 
 export const EXECUTING = ['heading_to_pickup', 'arrived_at_pickup', 'loaded', 'heading_to_dropoff', 'arrived_at_dropoff'];
 export const FINISHED = ['delivered', 'cancelled'];
@@ -169,7 +170,11 @@ export async function groupOf(groupId, driverId) {
 }
 
 async function fullTrip(row, baseUrl) {
-  const trip = { ...await withPhotos(toTrip(row), baseUrl), ...await reviewInfo('trip', row.id, row.driver_id) };
+  const trip = {
+    ...await withPhotos(toTrip(row), baseUrl),
+    ...await reviewInfo('trip', row.id, row.driver_id),
+    chat: await chatSummary('trip', row.id, row.driver_id),
+  };
   return row.group_id ? { ...trip, group: await groupOf(row.group_id, row.driver_id) } : { ...trip, group: null };
 }
 

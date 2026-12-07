@@ -6,6 +6,7 @@ import { estimateRoute, POINT_SQL } from './route.js';
 import { shipmentTrip } from './trips.js';
 import { minOrderError } from './coupons.js';
 import { reviewInfo } from './reviews.js';
+import { chatSummary } from './chat.js';
 import {
   invalid, cleanRef, cleanText, cleanOptionalText, cleanInteger, cleanBoolean, cleanChoice, cleanMeasure,
   cleanCoordinate, cleanPhone,
@@ -399,7 +400,7 @@ export const STATUS_FILTERS = {
 
 export async function loadShipment(id, baseUrl, recommendedId) {
   const { rows: [row] } = await query(`SELECT ${SHIPMENT_COLUMNS} FROM shipments s WHERE s.id = $1`, [id]);
-  const [trip, photos, quotes, history, review] = await Promise.all([
+  const [trip, photos, quotes, history, review, chat] = await Promise.all([
     shipmentTrip(id),
     query('SELECT id, storage_key, uploaded_at FROM shipment_item_images WHERE shipment_id = $1 ORDER BY id', [id]),
     query(
@@ -415,6 +416,7 @@ export async function loadShipment(id, baseUrl, recommendedId) {
       [id],
     ),
     reviewInfo('shipment', id, row.customer_id),
+    row.group_id ? null : chatSummary('shipment', id, row.customer_id),
   ]);
 
   let recommended = recommendedId;
@@ -462,6 +464,7 @@ export async function loadShipment(id, baseUrl, recommendedId) {
     acceptedQuote: accepted ? toQuote(accepted, null) : null,
     trip,
     ...review,
+    chat,
     quotes: quotes.rows.filter((q) => q.status === 'offered').map((q) => toQuote(q, recommended)),
     timeline: history.rows.map((h) => ({
       from: h.from_status, to: h.to_status, by: h.change_source, reason: h.reason, at: h.created_at,

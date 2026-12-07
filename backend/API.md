@@ -1247,6 +1247,65 @@ The same body, for the whole grouped order, after every drop-off is delivered. R
 
 Errors: `NOT_DELIVERED`, `ALREADY_REVIEWED`, `INVALID_TAG` (a tag for the other side, or turned off, with `field: "tagIds"`), `INVALID_INPUT`, `NOT_FOUND`
 
+## Chat
+
+The customer and the driver chat from the moment the driver accepts until the trip is delivered or cancelled. Then the chat closes and stays readable. A grouped order has one chat for the whole order.
+
+| Who | Path |
+|---|---|
+| Customer, one shipment | `/shipments/:id/chat` |
+| Customer, grouped order | `/shipment-groups/:id/chat` |
+| Driver | `/driver/trips/:id/chat` (in a grouped order any `tripId` of the order gives the same chat) |
+
+`GET /shipments/:id`, `GET /shipment-groups/:id` and `GET /driver/trips/:id` have `chat`, or `null` before a driver accepts:
+
+```json
+{ "id": "12", "open": true, "closedAt": null, "unreadMessages": 2 }
+```
+
+Show `unreadMessages` on the chat button. If the driver cancels and another driver accepts, the chat is with the new driver.
+
+### GET .../chat
+
+```json
+{
+  "chat": { "id": "12", "open": true, "closedAt": null },
+  "messages": [
+    { "id": "40", "type": "text", "text": "The gate is on the left", "photoUrl": null, "location": null,
+      "from": "customer", "mine": true, "createdAt": "...", "readAt": "..." },
+    { "id": "41", "type": "location", "text": null, "photoUrl": null, "location": { "lat": 30.04, "lng": 31.23 },
+      "from": "driver", "mine": false, "createdAt": "...", "readAt": null }
+  ],
+  "hasMore": false
+}
+```
+
+- No query: the last 50 messages, oldest first. `hasMore` means there are older ones.
+- `?before=<messageId>`: 50 messages before that one (scrolling up).
+- `?after=<messageId>`: the messages after that one. Ask every 5 seconds while the chat is open on the screen, with the id of the last message you have.
+- `type` is `text`, `image` or `location`. `photoUrl` works for one hour, load the chat again for a new link.
+- Opening the chat marks the other side's messages as read. `readAt` on your own message means the other side saw it.
+
+### POST .../chat
+
+```json
+{ "text": "I am at the gate" }
+```
+
+or
+
+```json
+{ "location": { "lat": 30.0444, "lng": 31.2357 } }
+```
+
+`text` is 1000 letters at most. Returns `201` with `{ "message": { ... } }`.
+
+### PUT .../chat/photo
+
+The photo itself as the body (`image/jpeg`, `image/png` or `image/webp`, 5 MB at most), like the shipment photos. Returns `201` with `{ "message": { ... } }`.
+
+Errors: `NO_DRIVER_YET`, `CHAT_CLOSED`, `IN_GROUP` (a drop-off of a grouped order, use the order chat), `INVALID_INPUT`, `INVALID_IMAGE`, `NOT_FOUND`
+
 ## Admin
 
 Everything under `/admin` needs an admin account. Others get `403` with `ROLE_REQUIRED`.

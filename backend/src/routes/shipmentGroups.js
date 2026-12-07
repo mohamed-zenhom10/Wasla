@@ -13,6 +13,7 @@ import { STATUS_FILTERS } from '../lib/shipments.js';
 import { cleanCouponCode, checkCoupon } from '../lib/coupons.js';
 import { makeOffers } from '../lib/dispatch.js';
 import { readReview, submitReview } from '../lib/reviews.js';
+import { addChatRoutes } from '../lib/chat.js';
 import {
   groupFields, stopFields, lockGroup, requireEditable, findStop, createGroup, updateGroup, addStop, updateStop,
   removeStop, reorderStops, readTiming, priceGroup, acceptGroupPrice, withdrawGroupPrice, requestGroup, cancelGroup,
@@ -219,6 +220,12 @@ router.post('/:id/review', async (req, res) => {
   await change(req, (client, locked) => submitReview(client, 'group', locked.group.id, req.user.id, review));
   await reply(req, res, req.params.id, 201);
 });
+
+addChatRoutes(router, '/:id', 'group', async (req) => {
+  const id = cleanId(req.params.id);
+  await requireOwn(req, id);
+  return id;
+}, (req) => actorOf(req), baseUrl);
 
 router.post('/:id/cancel', async (req, res) => {
   const body = bodyOf(req);

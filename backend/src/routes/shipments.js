@@ -16,6 +16,7 @@ import { cleanCouponCode, checkCoupon, minOrderError } from '../lib/coupons.js';
 import { makeOffers } from '../lib/dispatch.js';
 import { readReview, submitReview } from '../lib/reviews.js';
 import { notifyTrip } from '../lib/notifications.js';
+import { addChatRoutes } from '../lib/chat.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -291,6 +292,19 @@ router.post('/:id/review', async (req, res) => {
   });
   await reply(req, res, id, 201);
 });
+
+async function ownSingle(req) {
+  const id = cleanId(req.params.id);
+  const { rows: [row] } = await query('SELECT group_id FROM shipments WHERE id = $1 AND customer_id = $2',
+    [id, req.user.id]);
+  if (!row) {
+    throw new AppError(404, 'NOT_FOUND', 'Shipment not found');
+  }
+  requireSingle(row);
+  return id;
+}
+
+addChatRoutes(router, '/:id', 'shipment', ownSingle, (req) => actorOf(req), baseUrl);
 
 router.post('/:id/cancel', async (req, res) => {
   const id = cleanId(req.params.id);
