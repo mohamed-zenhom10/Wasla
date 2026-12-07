@@ -11,6 +11,7 @@ import {
 } from '../../lib/trips.js';
 import { tripReviews } from '../../lib/reviews.js';
 import { notifyTrip } from '../../lib/notifications.js';
+import { chatCount, readChat } from '../../lib/chat.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -158,6 +159,7 @@ async function loadAdminTrip(id, url) {
     })),
     tracking: await loadTracking(row.shipment_id),
     reviews: await tripReviews(id),
+    chat: await chatCount('trip', id),
   };
 }
 
@@ -167,6 +169,15 @@ async function replyTrip(req, res, id) {
 
 router.get('/trips/:id', async (req, res) => {
   await replyTrip(req, res, cleanId(req.params.id));
+});
+
+router.get('/trips/:id/chat', async (req, res) => {
+  const id = cleanId(req.params.id);
+  const { rows: [trip] } = await query('SELECT 1 FROM trips WHERE id = $1', [id]);
+  if (!trip) {
+    throw new AppError(404, 'NOT_FOUND', 'Trip not found');
+  }
+  res.json(await readChat('trip', id, null, req.query, baseUrl(req)));
 });
 
 async function lockTrip(client, id) {

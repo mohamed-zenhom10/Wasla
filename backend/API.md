@@ -1553,6 +1553,12 @@ The trip as the driver sees it (see Driver trips), plus:
   "createdAt": "..." }
 ```
 
+- `chat`: `{ "id": "12", "open": false, "closedAt": "...", "messagesCount": 4 }`, or `null` (no chat yet).
+
+#### GET /admin/trips/:id/chat
+
+The chat of the trip, read only, the same as `GET .../chat` in Chat (with `before` and `after`). `mine` is always `false`, use `from`. Reading it does not mark anything as read. For a grouped trip it is the chat of the whole order.
+
 #### POST /admin/trips/:id/cancel
 
 ```json

@@ -126,6 +126,21 @@ export async function chatSummary(kind, id, viewerId) {
   return { ...toChat(conversation, target), unreadMessages: unread };
 }
 
+export async function chatCount(kind, id) {
+  const target = await findTarget({ query }, kind, id);
+  if (!target) {
+    return null;
+  }
+  const conversation = await findConversation({ query }, target);
+  let count = 0;
+  if (conversation) {
+    const { rows: [row] } = await query('SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1',
+      [conversation.id]);
+    count = row.n;
+  }
+  return { ...toChat(conversation, target), messagesCount: count };
+}
+
 export async function readChat(kind, id, viewerId, params, baseUrl) {
   const after = params.after === undefined ? null : cleanRef(params.after, 'after');
   const before = params.before === undefined ? null : cleanRef(params.before, 'before');
