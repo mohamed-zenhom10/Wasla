@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
-import 'package:main/components/main_button.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/pages/shipment_details_page.dart';
@@ -17,10 +16,9 @@ class TripsRefreshObserver extends NavigatorObserver {
 }
 
 class YourActivityPage extends StatefulWidget {
-  const YourActivityPage({super.key, this.isPreview = false, this.onDone});
+  const YourActivityPage({super.key, this.isPreview = false});
 
   final bool isPreview;
-  final VoidCallback? onDone;
 
   @override
   State<YourActivityPage> createState() => _YourActivityPageState();
@@ -82,14 +80,6 @@ class _YourActivityPageState extends State<YourActivityPage> {
       if (mounted) setState(() => _errorMessage = error.message);
     } finally {
       if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  void _handleDone(BuildContext context) {
-    if (widget.onDone != null) {
-      widget.onDone!.call();
-    } else {
-      Navigator.of(context).pop();
     }
   }
 
@@ -174,14 +164,6 @@ class _YourActivityPageState extends State<YourActivityPage> {
                       style: TextStyle(color: AppColors.darkGreen),
                     ),
                 ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-              child: WaslaButton(
-                text: 'Done',
-                variant: WaslaButtonVariant.primary,
-                onPressed: () => _handleDone(context),
               ),
             ),
           ],

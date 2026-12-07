@@ -45,7 +45,7 @@ class HomeScreenState extends State<HomeScreen> {
   String? _customerName;
   LatLng? _pickupPoint;
   LatLng? _destinationPoint;
-  List<CargoOrderDraft> _activeBookingDrafts = <CargoOrderDraft>[];
+  final List<CargoOrderDraft> _activeBookingDrafts = <CargoOrderDraft>[];
   final Set<String> _submittedShipmentIds = <String>{};
   int _unreadCount = 0;
   Timer? _pollingTimer;
@@ -530,7 +530,7 @@ class HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
-      YourActivityPage(isPreview: widget.isPreview, onDone: () => setTab(0)),
+      YourActivityPage(isPreview: widget.isPreview),
       const MessagesPage(),
       const WalletPage(),
       ProfilePage(isActive: _selectedTab == 4, onNavigateToTab: setTab),

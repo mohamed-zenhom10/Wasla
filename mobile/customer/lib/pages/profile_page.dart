@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/pages/profile_subpages.dart';
-import 'package:main/auth/login_screen.dart';
+import 'package:main/pages/auth/login_screen.dart';
 import 'package:main/screens/welcome_screen.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/notification_service.dart';

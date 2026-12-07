@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:main/pages/your_activity_page.dart';
-import 'package:main/auth/login_screen.dart';
+import 'package:main/pages/auth/login_screen.dart';
 import 'package:main/screens/splash_screen.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/theme/app_theme.dart';

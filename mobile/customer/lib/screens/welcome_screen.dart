@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/main_button.dart';
-import 'package:main/auth/login_screen.dart';
-import 'package:main/auth/sign_up_screen.dart';
+import 'package:main/pages/auth/login_screen.dart';
+import 'package:main/pages/auth/sign_up_screen.dart';
 import 'package:main/theme/app_theme.dart';
 
 class WelcomeScreen extends StatelessWidget {
