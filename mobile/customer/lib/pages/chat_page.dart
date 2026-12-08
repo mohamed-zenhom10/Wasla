@@ -14,10 +14,12 @@ class ChatPage extends StatefulWidget {
     super.key,
     required this.shipmentId,
     this.groupId,
+    this.readOnly = false,
   });
 
   final String shipmentId;
   final String? groupId;
+  final bool readOnly;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -97,7 +99,7 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _poll() async {
-    if (!mounted || _messages.isEmpty || _isClosed) {
+    if (!mounted || _isClosed) {
       return;
     }
     final lastId = _messages.isNotEmpty ? _messages.last.id : null;
@@ -105,7 +107,7 @@ class _ChatPageState extends State<ChatPage> {
       final newMsgs = _isGroup
           ? await _service.getGroupMessages(_contextId, after: lastId)
           : await _service.getShipmentMessages(_contextId, after: lastId);
-      if (!mounted || newMsgs.isEmpty) return;
+      if (!mounted) return;
 
       // Check if chat is now closed via new messages or meta
       final meta = _isGroup
@@ -120,16 +122,25 @@ class _ChatPageState extends State<ChatPage> {
         return;
       }
 
-      final existing = _messages.map((m) => m.id).toSet();
-      final merged = [..._messages];
-      for (final m in newMsgs) {
-        if (!existing.contains(m.id)) {
-          merged.add(m);
-          existing.add(m.id);
-        }
+      // If chat was read-only and now becomes open (driver accepted), refresh UI
+      if (widget.readOnly && !meta.isClosed) {
+        // The backend will return open: true in meta when driver accepts
+        // But ChatPage.readOnly is fixed from parent, so we don't change it
+        // Parent will refresh when returning from chat page
       }
-      merged.sort((a, b) => a.createdAt.compareTo(b.createdAt));
-      if (mounted) setState(() => _messages = merged);
+
+      if (newMsgs.isNotEmpty) {
+        final existing = _messages.map((m) => m.id).toSet();
+        final merged = [..._messages];
+        for (final m in newMsgs) {
+          if (!existing.contains(m.id)) {
+            merged.add(m);
+            existing.add(m.id);
+          }
+        }
+        merged.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        if (mounted) setState(() => _messages = merged);
+      }
     } catch (_) {}
   }
 
@@ -272,8 +283,30 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    // When readOnly is true, chat is not open yet (driver hasn't accepted)
+    // Show read-only view: messages are visible but input bar is hidden
+    final showInputBar = !widget.readOnly && !_isClosed;
+
     return Scaffold(
-      appBar: AppBar(title: Text(_isGroup ? 'Group chat' : 'Chat')),
+      appBar: AppBar(
+        title: Text(_isGroup ? 'Group chat' : 'Chat'),
+        actions: widget.readOnly
+            ? [
+                Padding(
+                  padding: const EdgeInsets.only(right: 16),
+                  child: Center(
+                    child: Text(
+                      'Read only',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.8),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+              ]
+            : null,
+      ),
       body: Column(
         children: [
           if (_isClosed)
@@ -282,6 +315,17 @@ class _ChatPageState extends State<ChatPage> {
               color: Colors.grey.shade200,
               padding: const EdgeInsets.all(8),
               child: Text(_closedReason ?? 'Chat is closed', textAlign: TextAlign.center),
+            ),
+          if (widget.readOnly && !_isClosed)
+            Container(
+              width: double.infinity,
+              color: Colors.blue.shade50,
+              padding: const EdgeInsets.all(8),
+              child: const Text(
+                'Chat will become available once a driver accepts the shipment.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.blue),
+              ),
             ),
           Expanded(
             child: _isLoading
@@ -296,7 +340,7 @@ class _ChatPageState extends State<ChatPage> {
                             itemBuilder: (ctx, i) => _buildMessage(_messages[i]),
                           ),
           ),
-          if (!_isClosed)
+          if (showInputBar)
             Padding(
               padding: const EdgeInsets.all(8),
               child: Row(

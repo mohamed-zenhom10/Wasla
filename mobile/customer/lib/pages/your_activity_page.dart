@@ -305,6 +305,14 @@ class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
 
   @override
   Widget build(BuildContext context) {
+    // Chat is null before driver accepts - no button
+    final chat = widget.chat;
+    if (chat == null) {
+      return const SizedBox.shrink();
+    }
+
+    // Check if chat is open (driver accepted)
+    final isOpen = chat['open'] == true;
     final label = _loading
         ? 'Chat'
         : _unreadCount > 0
@@ -317,7 +325,10 @@ class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
           : () async {
               await Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => ChatPage(shipmentId: widget.shipmentId),
+                  builder: (_) => ChatPage(
+                    shipmentId: widget.shipmentId,
+                    readOnly: !isOpen, // read-only when chat.open == false
+                  ),
                 ),
               );
               // Refresh unread count after returning from chat

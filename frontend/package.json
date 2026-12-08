@@ -19,7 +19,8 @@
     "react-router-dom": "^7.18.4",
     "react-toastify": "^11.1.0",
     "tailwindcss": "^4.3.3",
-    "yup": "^1.7.1"
+    "yup": "^1.7.1",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
