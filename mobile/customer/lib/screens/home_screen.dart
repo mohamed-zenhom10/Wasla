@@ -11,6 +11,7 @@ import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/pages/capture_cargo_page.dart';
 import 'package:main/pages/location_picker_page.dart';
 import 'package:main/pages/messages_page.dart';
+import 'package:main/pages/notifications_page.dart';
 import 'package:main/pages/profile_page.dart';
 import 'package:main/pages/vehicle_small_page.dart';
 import 'package:main/pages/your_activity_page.dart';
@@ -210,6 +211,11 @@ class HomeScreenState extends State<HomeScreen> {
       }
       // If draft has no data, don't clear existing drafts - just don't add a new one
     });
+    // Clear Home map selections now that the booking data lives in the draft
+    _pickupController.clear();
+    _destinationController.clear();
+    _pickupPoint = null;
+    _destinationPoint = null;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => useAiEstimate
@@ -275,17 +281,47 @@ class HomeScreenState extends State<HomeScreen> {
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      const Icon(Icons.notifications_none, color: AppColors.darkGreen),
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(
+                          Icons.notifications_none,
+                          color: AppColors.darkGreen,
+                        ),
+                        onPressed: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const NotificationsPage(),
+                            ),
+                          );
+                          if (mounted) _loadUnreadCount();
+                        },
+                      ),
                       if (_unreadCount > 0)
                         Positioned(
-                          right: -2,
-                          top: -2,
+                          right: -6,
+                          top: -6,
                           child: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: const BoxDecoration(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
                               color: AppColors.accent,
-                              shape: BoxShape.circle,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 16,
+                              minHeight: 16,
+                            ),
+                            child: Text(
+                              _unreadCount > 99 ? '99+' : '$_unreadCount',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ),
@@ -333,7 +369,7 @@ class HomeScreenState extends State<HomeScreen> {
                     MaterialPageRoute<void>(
                       builder: (_) => LocationPickerPage(
                         title: 'Map view',
-                        readOnly: true,
+                        viewOnly: true,
                       ),
                     ),
                   ),

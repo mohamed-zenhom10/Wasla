@@ -354,11 +354,13 @@ class LocationPickerPage extends StatefulWidget {
     required this.title,
     this.initialPoint,
     this.readOnly = false,
+    this.viewOnly = false,
   });
 
   final String title;
   final LatLng? initialPoint;
   final bool readOnly;
+  final bool viewOnly;
 
   @override
   State<LocationPickerPage> createState() => _LocationPickerPageState();
@@ -532,7 +534,9 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                   initialZoom: 15,
                   minZoom: 3,
                   maxZoom: 19,
-                  onPositionChanged: widget.readOnly ? null : _onPositionChanged,
+                  onPositionChanged: (widget.readOnly || widget.viewOnly)
+                      ? null
+                      : _onPositionChanged,
                 ),
                 children: [
                   if (TomTomRoutingService.apiKey.isNotEmpty)
@@ -554,7 +558,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
             ),
           ),
 
-          if (!widget.readOnly)
+          if (!widget.readOnly && !widget.viewOnly)
             // Center pin (its tip sits on the map center)
             const IgnorePointer(
               child: Center(
@@ -572,7 +576,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
               ),
             ),
 
-          if (!widget.readOnly)
+              if (!widget.readOnly)
             // Top: back button + search + results
             SafeArea(
               child: Padding(
@@ -774,7 +778,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
             ),
           ),
 
-          if (!widget.readOnly)
+          if (!widget.readOnly && !widget.viewOnly)
           // Bottom confirm card
           Align(
             alignment: Alignment.bottomCenter,

@@ -192,6 +192,7 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
       );
       await restartShipmentFlowFromFirstStep(
         context,
+        shipment: shipment,
         onCatalogError: (message) {
           if (mounted) {
             setState(() => _errorMessage = message);
@@ -229,6 +230,7 @@ class _DriverMatchingPageState extends State<DriverMatchingPage> {
       );
       await restartShipmentFlowFromFirstStep(
         context,
+        shipment: shipment,
         onCatalogError: (message) {
           if (mounted) {
             setState(() => _errorMessage = message);
