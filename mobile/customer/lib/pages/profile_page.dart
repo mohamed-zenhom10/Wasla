@@ -4,6 +4,7 @@ import 'package:main/components/app_page_header.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/pages/profile_subpages.dart';
 import 'package:main/pages/auth/login_screen.dart';
+import 'package:main/pages/auth/policy_viewer_screen.dart';
 import 'package:main/screens/welcome_screen.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/notification_service.dart';
@@ -222,7 +223,25 @@ class _ProfilePageState extends State<ProfilePage> {
                 label: item.label,
                 isLoading: item.isLogout && _isLoggingOut,
                 onTap: () {
-                  if (item.destination != null) {
+                  if (item.destination == ProfileDestination.terms) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PolicyViewerScreen(policyType: 'terms'),
+                      ),
+                    );
+                  } else if (item.destination == ProfileDestination.privacy) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PolicyViewerScreen(policyType: 'privacy'),
+                      ),
+                    );
+                  } else if (item.destination == ProfileDestination.safety) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PolicyViewerScreen(policyType: 'safety'),
+                      ),
+                    );
+                  } else if (item.destination != null) {
                     _openSubpage(item.destination!, user: user);
                   } else if (item.isLogout) {
                     _logout();

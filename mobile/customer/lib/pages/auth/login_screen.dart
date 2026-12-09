@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:main/components/auth_components.dart';
 import 'package:main/screens/home_screen.dart';
+import 'package:main/pages/auth/policy_screen.dart';
 import 'package:main/pages/auth/sign_up_screen.dart';
 import 'package:main/services/auth_service.dart';
+import 'package:main/services/policies_service.dart';
 import 'package:main/theme/app_theme.dart';
 
 final RegExp _emailRegex = RegExp(
@@ -59,6 +61,58 @@ class _LoginScreenState extends State<LoginScreen> {
     await AuthService.registerDeviceToken(
       fcmToken: '',
     );
+
+    if (!mounted) return;
+
+    // Check if user needs to accept policies
+    try {
+      final meResponse = await PoliciesService().getMe();
+      final needsAcceptance =
+          meResponse['needsPolicyAcceptance'] as bool? ?? false;
+
+      if (!mounted) return;
+
+      if (needsAcceptance) {
+        // Fetch policies and show acceptance screen
+        final policiesResponse = await PoliciesService().getPolicies();
+        final policies = policiesResponse.policies;
+
+        if (!mounted) return;
+
+        if (policies.isNotEmpty) {
+          await Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => PoliciesListScreen(
+                policies: policies,
+                onAcceptAll: () async {
+                  try {
+                    await PoliciesService().acceptPolicies();
+                    if (!mounted) return;
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const HomeScreen(),
+                      ),
+                    );
+                  } catch (e) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Failed to accept policies: $e'),
+                      ),
+                    );
+                  }
+                },
+                acceptButtonText: 'Accept All',
+              ),
+            ),
+          );
+          return;
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      // If getMe fails, proceed to home screen (fail open)
+    }
 
     if (!mounted) return;
 

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:country_code_picker/country_code_picker.dart';
 import 'package:main/components/auth_components.dart';
 import 'package:main/pages/auth/otp_screen.dart';
+import 'package:main/pages/auth/policy_viewer_screen.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/international_phone_number.dart';
 import 'package:main/theme/app_theme.dart';
@@ -102,6 +103,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return 'Enter a valid phone number for the selected country';
     }
     return null;
+  }
+
+  void _openPolicy(String type) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PolicyViewerScreen(policyType: type),
+      ),
+    );
   }
 
   Widget _visibilityToggle({
@@ -289,9 +298,47 @@ class _SignUpScreenState extends State<SignUpScreen> {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               activeColor: AppColors.darkGreen,
-              title: const Text(
-                'I agree to the Terms and Privacy Policy',
-                style: TextStyle(color: AppColors.darkGreen, fontSize: 13),
+              title: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'I agree to the Terms and Privacy Policy',
+                      style: TextStyle(color: AppColors.darkGreen, fontSize: 13),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _openPolicy('terms'),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 0),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: AppColors.darkGreen,
+                    ),
+                    child: const Text(
+                      'Terms',
+                      style: TextStyle(
+                        fontSize: 12,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _openPolicy('privacy'),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 0),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: AppColors.darkGreen,
+                    ),
+                    child: const Text(
+                      'Privacy',
+                      style: TextStyle(
+                        fontSize: 12,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 4),
