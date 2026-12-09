@@ -1306,6 +1306,49 @@ The photo itself as the body (`image/jpeg`, `image/png` or `image/webp`, 5 MB at
 
 Errors: `NO_DRIVER_YET`, `CHAT_CLOSED`, `IN_GROUP` (a drop-off of a grouped order, use the order chat), `INVALID_INPUT`, `INVALID_IMAGE`, `NOT_FOUND`
 
+## Support
+
+The customer or the driver writes to Wasla support. Each problem is a ticket with messages.
+
+```json
+{ "id": "9", "category": "payment", "priority": "normal", "status": "open", "subject": "I was charged twice",
+  "role": "customer", "tripId": null, "shipmentId": "52", "openedBy": "user", "resolutionNote": null,
+  "createdAt": "...", "resolvedAt": null, "lastMessageAt": "..." }
+```
+
+- `category`: `account`, `trip`, `payment`, `safety` or `other`. A `safety` ticket is always `high` priority.
+- `status`: `open` (waiting for support), `waiting_user` (support answered, waiting for you), `resolved`, `closed` (no more messages).
+- `openedBy`: `user`, `admin` (support opened it with you) or `system` (opened by itself, like a locked delivery code).
+
+A message: `{ "id": "20", "text": "...", "photoUrl": null, "from": "user", "createdAt": "...", "readAt": null }`. `from` is `user` or `support`.
+
+### POST /me/tickets
+
+```json
+{ "category": "payment", "subject": "I was charged twice", "text": "Shipment 52 took 300 twice from my wallet",
+  "shipmentId": "52" }
+```
+
+`subject` (150 letters) and `text` (2000 letters) are needed. `tripId` or `shipmentId` are optional and must be yours. A user with both accounts sends `role` (`customer` or `driver`). At most 5 open tickets at a time. Returns `201` with `{ ticket, messages }`.
+
+### GET /me/tickets
+
+Newest activity first, 20 per page (`?page=2`). `?status=active` (open or waiting) or `?status=done`. Each ticket has `unreadMessages` from support.
+
+### GET /me/tickets/:id
+
+`{ ticket, messages }`, oldest message first. Opening it marks the support messages as read.
+
+### POST /me/tickets/:id/messages
+
+`{ "text": "..." }`. A `waiting_user` ticket goes back to `open`. Returns `201` with `{ ticket, messages }`.
+
+### PUT /me/tickets/:id/photo
+
+The photo itself as the body, like the shipment photos. `?text=` adds words with it. Returns `201` with `{ ticket, messages }`.
+
+Errors: `TICKET_CLOSED`, `TOO_MANY_TICKETS`, `ROLE_REQUIRED`, `INVALID_INPUT`, `INVALID_IMAGE`, `NOT_FOUND`
+
 ## Admin
 
 Everything under `/admin` needs an admin account. Others get `403` with `ROLE_REQUIRED`.

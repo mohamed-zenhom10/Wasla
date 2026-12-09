@@ -15,6 +15,7 @@ import shipmentGroupsRouter from './routes/shipmentGroups.js';
 import walletRouter from './routes/wallet.js';
 import aiRouter from './routes/ai.js';
 import { notificationsRouter, devicesRouter } from './routes/notifications.js';
+import ticketsRouter from './routes/tickets.js';
 
 const app = express();
 
@@ -30,6 +31,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/me/wallet', walletRouter);
 app.use('/api/me/notifications', notificationsRouter);
 app.use('/api/me/devices', devicesRouter);
+app.use('/api/me/tickets', ticketsRouter);
 app.use('/api/me', meRouter);
 app.use('/api/policies', policiesRouter);
 app.use('/api/catalog', catalogRouter);
