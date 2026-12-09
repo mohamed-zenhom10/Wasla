@@ -521,7 +521,7 @@ After this the driver cannot cancel the trip, only support can.
 
 The recipient tells the driver the 4 digit code (the customer has it in `GET /shipments/:id`).
 
-Errors: `WRONG_CODE` (with `attemptsLeft`), `CODE_LOCKED` (5 wrong codes, support gives a new code), `INVALID_INPUT`
+Errors: `WRONG_CODE` (with `attemptsLeft`), `CODE_LOCKED` (5 wrong codes, with `ticketId`: a high priority support ticket is opened with the customer by itself, and support gives a new code), `INVALID_INPUT`
 
 #### POST /driver/trips/:id/deliver
 
@@ -1166,6 +1166,7 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 | `driver_approved` / `driver_rejected` | driver | the admin reviewed the application |
 | `document_rejected` | driver | the admin rejected a photo (`data.documentType`) |
 | `payout_account_rejected` | customer or driver | the admin rejected the payout account (`data.payoutAccountId`) |
+| `delivery_code_locked` | customer | the driver entered a wrong code too many times, support will send a new code (`data.ticketId`) |
 | `ticket_opened` | customer or driver | support opened a ticket with them (`data.ticketId`) |
 | `ticket_reply` | customer or driver | support answered a ticket (`data.ticketId`) |
 | `ticket_resolved` | customer or driver | support resolved a ticket (`data.ticketId`) |

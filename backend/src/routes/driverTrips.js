@@ -21,6 +21,7 @@ import {
 import { readReview, submitReview } from '../lib/reviews.js';
 import { notifyTrip } from '../lib/notifications.js';
 import { addChatRoutes } from '../lib/chat.js';
+import { codeLockedTicket } from '../lib/tickets.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -395,7 +396,9 @@ router.post('/trips/:id/verify-code', async (req, res) => {
     return { correct: row.ok, attemptsLeft: left.n - 1 };
   });
   if (result.locked || (!result.correct && result.attemptsLeft <= 0)) {
-    throw new AppError(409, 'CODE_LOCKED', 'Too many wrong codes, contact support for a new code');
+    const ticketId = await codeLockedTicket(id);
+    throw new AppError(409, 'CODE_LOCKED', 'Too many wrong codes, Wasla support will send the customer a new code',
+      { ticketId });
   }
   if (!result.correct) {
     throw new AppError(409, 'WRONG_CODE', 'The code is wrong', { attemptsLeft: result.attemptsLeft });

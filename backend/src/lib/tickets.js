@@ -1,7 +1,8 @@
-import { query } from '../db.js';
+import { query, withTransaction } from '../db.js';
 import { AppError } from '../errors.js';
 import { imageUrl } from './storage.js';
 import { cleanText, cleanChoice, cleanRef } from './validate.js';
+import { notifyUser } from './notifications.js';
 
 export const CATEGORIES = ['account', 'trip', 'payment', 'safety', 'other'];
 export const MAX_TEXT = 2000;
@@ -97,4 +98,42 @@ export async function ticketMessages(ticket, withInternal, baseUrl) {
     createdAt: m.created_at,
     readAt: m.read_at,
   }));
+}
+
+const LOCKED_SUBJECT = {
+  ar: (p) => `كود التسليم اتقفل: ${p.groupId ? `الطلب المجمّع رقم ${p.groupId}` : `الشحنة رقم ${p.shipmentId}`}`,
+  en: (p) => `Delivery code locked: ${p.groupId ? `grouped order #${p.groupId}` : `shipment #${p.shipmentId}`}`,
+};
+
+export async function codeLockedTicket(tripId) {
+  return withTransaction(null, async (client) => {
+    const { rows: [trip] } = await client.query(
+      `SELECT t.id, t.shipment_id, t.group_id, s.customer_id, u.preferred_language
+       FROM trips t JOIN shipments s ON s.id = t.shipment_id JOIN users u ON u.id = s.customer_id
+       WHERE t.id = $1 FOR UPDATE OF t`,
+      [tripId],
+    );
+    const { rows: [old] } = await client.query(
+      `SELECT id FROM support_tickets
+       WHERE trip_id = $1 AND opened_by IS NULL AND status IN ('open', 'waiting_user')`,
+      [tripId],
+    );
+    if (old) {
+      return old.id;
+    }
+    const params = { shipmentId: trip.shipment_id, groupId: trip.group_id };
+    const id = await insertTicket(client, {
+      userId: trip.customer_id,
+      role: 'customer',
+      openedBy: null,
+      tripId: trip.id,
+      shipmentId: trip.shipment_id,
+      category: 'trip',
+      priority: 'high',
+      subject: LOCKED_SUBJECT[trip.preferred_language === 'en' ? 'en' : 'ar'](params),
+    });
+    await notifyUser(client, trip.customer_id, 'delivery_code_locked', params,
+      { tripId: trip.id, shipmentId: trip.shipment_id, groupId: trip.group_id, ticketId: id });
+    return id;
+  });
 }
