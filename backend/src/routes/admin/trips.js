@@ -4,10 +4,10 @@ import { query, withTransaction } from '../../db.js';
 import { AppError } from '../../errors.js';
 import { bodyOf } from '../../lib/fields.js';
 import {
-  cleanId, cleanChoice, cleanInteger, cleanText,
+  cleanId, cleanRef, cleanChoice, cleanInteger, cleanText,
 } from '../../lib/validate.js';
 import {
-  EXECUTING, FINISHED, BEFORE_LOADING, TRIP_SQL, toTrip, withPhotos, loadTracking,
+  EXECUTING, FINISHED, TRIP_SQL, toTrip, withPhotos, loadTracking,
 } from '../../lib/trips.js';
 import { tripReviews } from '../../lib/reviews.js';
 import { notifyTrip } from '../../lib/notifications.js';
@@ -114,7 +114,8 @@ async function loadAdminTrip(id, url) {
   const [{ rows: [extra] }, { rows: history }, { rows: path }] = await Promise.all([
     query(
       `SELECT t.driver_id, d.full_name, d.phone, t.vehicle_id, v.vehicle_type_id, v.plate_number, v.make, v.model,
-              v.color, t.is_late_cancellation, t.cancellation_fee, t.commission_amount, t.driver_earning_amount
+              v.color, t.is_late_cancellation, t.cancellation_fee, t.cancellation_ticket_id, t.commission_amount,
+              t.driver_earning_amount
        FROM trips t JOIN users d ON d.id = t.driver_id JOIN vehicles v ON v.id = t.vehicle_id
        WHERE t.id = $1`,
       [id],
@@ -146,6 +147,7 @@ async function loadAdminTrip(id, url) {
     },
     isLateCancellation: extra.is_late_cancellation,
     cancellationFee: extra.cancellation_fee,
+    cancellationTicketId: extra.cancellation_ticket_id,
     finalCommission: extra.commission_amount,
     finalDriverEarning: extra.driver_earning_amount,
     timeline: history.map((h) => ({
@@ -191,8 +193,8 @@ router.get('/trips/:id/chat', async (req, res) => {
 
 async function lockTrip(client, id) {
   const { rows: [trip] } = await client.query(
-    `SELECT t.id, t.status, t.shipment_id, t.delivery_code_attempts, t.delivery_code_verified_at,
-            ps.max_delivery_code_attempts, s.delivery_code
+    `SELECT t.id, t.status, t.shipment_id, t.group_id, t.loaded_at, t.delivery_code_attempts,
+            t.delivery_code_verified_at, ps.max_delivery_code_attempts, s.delivery_code
      FROM trips t
      JOIN shipments s ON s.id = t.shipment_id
      CROSS JOIN platform_settings ps
@@ -206,23 +208,79 @@ async function lockTrip(client, id) {
   return trip;
 }
 
+async function wasLoaded(client, trip) {
+  if (!trip.group_id) {
+    return trip.loaded_at !== null;
+  }
+  const { rows: [row] } = await client.query(
+    `SELECT bool_or(loaded_at IS NOT NULL) AS loaded FROM trips
+     WHERE group_id = $1 AND driver_id = (SELECT driver_id FROM trips WHERE id = $2)`,
+    [trip.group_id, trip.id],
+  );
+  return row.loaded === true;
+}
+
+async function checkCargoTicket(client, trip, ticketId) {
+  if (!ticketId) {
+    throw new AppError(409, 'TICKET_REQUIRED',
+      'The cargo is loaded: resolve a ticket about this trip saying where the cargo went, then send its ticketId',
+      { field: 'ticketId' });
+  }
+  const { rows: [ticket] } = await client.query(
+    `SELECT 1 FROM support_tickets tk JOIN trips tt ON tt.id = tk.trip_id
+     WHERE tk.id = $1 AND (tt.id = $2 OR (tt.group_id IS NOT NULL AND tt.group_id = $3))
+       AND tk.status IN ('resolved', 'closed') AND tk.cargo_outcome IS NOT NULL
+       AND btrim(COALESCE(tk.resolution_note, '')) <> ''`,
+    [ticketId, trip.id, trip.group_id],
+  );
+  if (!ticket) {
+    throw new AppError(409, 'TICKET_NOT_RESOLVED',
+      'The ticket must be about this trip, resolved, with a resolutionNote and a cargoOutcome', { field: 'ticketId' });
+  }
+}
+
 router.post('/trips/:id/cancel', async (req, res) => {
   const id = cleanId(req.params.id);
-  const reason = cleanText(bodyOf(req).reason, 'reason', 500);
+  const body = bodyOf(req);
+  const reason = cleanText(body.reason, 'reason', 500);
+  const party = body.party === undefined ? 'platform'
+    : cleanChoice(body.party, 'party', ['customer', 'driver', 'platform']);
+  const ticketId = body.ticketId === undefined || body.ticketId === null ? null : cleanRef(body.ticketId, 'ticketId');
   await withTransaction(adminActor(req, reason), async (client) => {
     const trip = await lockTrip(client, id);
     if (FINISHED.includes(trip.status)) {
       throw new AppError(409, 'TRIP_FINISHED', `The trip is ${trip.status}`, { status: trip.status });
     }
-    if (!BEFORE_LOADING.includes(trip.status)) {
-      throw new AppError(409, 'CARGO_LOADED', 'The cargo is loaded, cancelling needs a support ticket');
+    if (trip.group_id) {
+      await client.query(
+        "SELECT id FROM trips WHERE group_id = $1 AND status NOT IN ('delivered', 'cancelled') ORDER BY id FOR UPDATE",
+        [trip.group_id],
+      );
     }
-    await client.query(
-      `UPDATE trips SET status = 'cancelled', cancellation_party = 'platform', cancellation_reason = $2
+    const loaded = await wasLoaded(client, trip);
+    if (loaded) {
+      await checkCargoTicket(client, trip, ticketId);
+    } else if (ticketId) {
+      throw new AppError(400, 'INVALID_INPUT', 'ticketId is only for a trip whose cargo was loaded',
+        { field: 'ticketId' });
+    }
+    const cancel = (tripId) => client.query(
+      `UPDATE trips SET status = 'cancelled', cancellation_party = $2, cancellation_reason = $3,
+              cancellation_ticket_id = $4
        WHERE id = $1`,
-      [id, reason],
+      [tripId, party, reason, ticketId],
     );
-    await notifyTrip(client, id, 'searching_again');
+    await cancel(id);
+    if (trip.group_id) {
+      const { rows: left } = await client.query(
+        "SELECT id FROM trips WHERE group_id = $1 AND status NOT IN ('delivered', 'cancelled') ORDER BY id",
+        [trip.group_id],
+      );
+      for (const other of left) {
+        await cancel(other.id);
+      }
+    }
+    await notifyTrip(client, id, loaded || party === 'customer' ? 'shipment_cancelled_by_admin' : 'searching_again');
     await notifyTrip(client, id, 'trip_cancelled_by_admin');
   });
   await replyTrip(req, res, id);

@@ -53,6 +53,10 @@ const TEXTS = {
     ar: (p) => ['الرحلة اتلغت', `الإدارة لغت رحلة ${p.groupId ? `الطلب المجمّع رقم ${p.groupId}` : `الشحنة رقم ${p.shipmentId}`}.`],
     en: (p) => ['Trip cancelled', `Wasla cancelled your trip for ${p.groupId ? `grouped order #${p.groupId}` : `shipment #${p.shipmentId}`}.`],
   },
+  shipment_cancelled_by_admin: {
+    ar: (p) => ['الشحنة اتلغت', `الإدارة لغت ${ref.ar(p)}. لو عندك سؤال كلّم الدعم.`],
+    en: (p) => ['Shipment cancelled', `Wasla cancelled ${ref.en(p)}. Contact support if you have a question.`],
+  },
   delivery_code_locked: {
     ar: (p) => ['كود التسليم اتقفل', `الكود اتكتب غلط كذا مرة في ${ref.ar(p)}. فريق الدعم هيكلمك ويبعت كود جديد.`],
     en: (p) => ['Delivery code locked', `The code was entered wrong too many times for ${ref.en(p)}. Wasla support will contact you with a new code.`],

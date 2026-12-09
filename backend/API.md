@@ -1166,6 +1166,7 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 | `driver_approved` / `driver_rejected` | driver | the admin reviewed the application |
 | `document_rejected` | driver | the admin rejected a photo (`data.documentType`) |
 | `payout_account_rejected` | customer or driver | the admin rejected the payout account (`data.payoutAccountId`) |
+| `shipment_cancelled_by_admin` | customer | the admin cancelled the shipment (on the customer, or after loading) |
 | `delivery_code_locked` | customer | the driver entered a wrong code too many times, support will send a new code (`data.ticketId`) |
 | `ticket_opened` | customer or driver | support opened a ticket with them (`data.ticketId`) |
 | `ticket_reply` | customer or driver | support answered a ticket (`data.ticketId`) |
@@ -1587,7 +1588,7 @@ Errors: `DRAFT_EXISTS` (only one draft per type, the error has its `id`), `ALREA
 The trip as the driver sees it (see Driver trips), plus:
 
 - `driver` (id, name, phone) and `vehicle`. The phones are always there for the admin.
-- `isLateCancellation`, `cancellationFee`, `finalCommission`, `finalDriverEarning` (the last two after delivery).
+- `isLateCancellation`, `cancellationFee`, `cancellationTicketId`, `finalCommission`, `finalDriverEarning` (the last two after delivery).
 - `timeline`: every status change with `by` (`customer`, `driver`, `admin` or `system`) and `reason`.
 - `path`: every location the driver sent during the trip, oldest first, for drawing the route.
 - `tracking`: the same as `GET /shipments/:id/tracking`.
@@ -1610,12 +1611,18 @@ The chat of the trip, read only, the same as `GET .../chat` in Chat (with `befor
 #### POST /admin/trips/:id/cancel
 
 ```json
-{ "reason": "Driver not answering" }
+{ "reason": "Driver not answering", "party": "driver", "ticketId": null }
 ```
 
-`reason` is needed. Only before loading. The shipment goes back to searching for another driver, not the same one. After loading it needs a support ticket (comes with support).
+`reason` is needed. `party` is who the cancellation is on (`platform` if not sent):
 
-Errors: `CARGO_LOADED`, `TRIP_FINISHED`, `INVALID_INPUT`
+- `driver` or `platform` before loading: the shipment goes back to searching for another driver, not the same one.
+- `customer` (the customer asked support to cancel): the shipment is cancelled, with the same late fee as when the customer cancels (only after the driver started).
+- After loading, any party: the shipment is cancelled, and `ticketId` is needed: a ticket about this trip (or its grouped order) that is `resolved` with a `resolutionNote` and a `cargoOutcome` (see Support inbox). The ticket stays as the proof (`cancellationTicketId` on the trip).
+
+A grouped order is cancelled as a whole, from any of its trips. The customer gets `searching_again` or `shipment_cancelled_by_admin`, and the driver `trip_cancelled_by_admin`.
+
+Errors: `TICKET_REQUIRED`, `TICKET_NOT_RESOLVED`, `TRIP_FINISHED`, `INVALID_INPUT`
 
 #### POST /admin/trips/:id/new-code
 
