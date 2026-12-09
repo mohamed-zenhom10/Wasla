@@ -1166,6 +1166,9 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 | `driver_approved` / `driver_rejected` | driver | the admin reviewed the application |
 | `document_rejected` | driver | the admin rejected a photo (`data.documentType`) |
 | `payout_account_rejected` | customer or driver | the admin rejected the payout account (`data.payoutAccountId`) |
+| `ticket_opened` | customer or driver | support opened a ticket with them (`data.ticketId`) |
+| `ticket_reply` | customer or driver | support answered a ticket (`data.ticketId`) |
+| `ticket_resolved` | customer or driver | support resolved a ticket (`data.ticketId`) |
 
 In a grouped order the steps before the drop-offs come once for the whole order (`data.shipmentId` is `null`), and `driver_at_dropoff` and `delivered` come for each drop-off.
 
@@ -1597,6 +1600,7 @@ The trip as the driver sees it (see Driver trips), plus:
 ```
 
 - `chat`: `{ "id": "12", "open": false, "closedAt": "...", "messagesCount": 4 }`, or `null` (no chat yet).
+- `tickets`: the support tickets about this trip (for a grouped trip, the whole order): `id`, `category`, `priority`, `status`, `subject`, `role`, `createdAt`.
 
 #### GET /admin/trips/:id/chat
 
@@ -1617,6 +1621,55 @@ Errors: `CARGO_LOADED`, `TRIP_FINISHED`, `INVALID_INPUT`
 No body. When the driver entered 5 wrong codes, this makes a new code for the shipment and gives the driver 5 tries again. The customer sees the new code in `GET /shipments/:id`; tell them to share it with the recipient.
 
 Errors: `CODE_NOT_LOCKED` (the trip is not at the drop-off, or it still has tries)
+
+### Support inbox
+
+#### GET /admin/tickets?status=active&category=&priority=&assignedTo=&search=&page=1
+
+- `status`: `active` (open or waiting, the default), `open`, `waiting_user`, `resolved`, `closed` or `all`.
+- `category`, `priority`: one value each.
+- `assignedTo`: `me`, `none` or an admin id.
+- `search`: ticket, trip or shipment number, the subject, or the user name or phone.
+
+Open tickets first, then `high` priority, then the oldest. 20 per page with `total`. Each ticket is the same as in Support, plus `user` (`id`, `name`, `phone`), `assignedTo` (`id`, `name`) or `null`, `cargoOutcome`, and `unreadMessages` from the user.
+
+#### GET /admin/tickets/:id
+
+`{ ticket, messages }`. The ticket also has `user.email`, `user.language` (write to the user in this language) and `cancelledTripId` (a loaded trip that was cancelled with this ticket as proof, or `null`). The messages include the internal notes, each with `senderId`, `senderName` and `internal`. Opening it marks the user messages as read.
+
+#### POST /admin/tickets
+
+Support opens a ticket with a customer or a driver. The user gets a notification.
+
+```json
+{ "userId": "15", "role": "driver", "category": "account", "subject": "Your license", "text": "Please send the new photo",
+  "tripId": null, "shipmentId": null, "priority": "normal" }
+```
+
+Returns `201` with `{ ticket, messages }`.
+
+#### POST /admin/tickets/:id/messages
+
+```json
+{ "text": "We are checking it", "internal": false }
+```
+
+`internal: true` is a note for the admins only, the user does not see it and gets nothing. An answer to the user moves an `open` ticket to `waiting_user` and sends a notification. Returns `201` with `{ ticket, messages }`.
+
+#### PUT /admin/tickets/:id/photo?internal=false&text=
+
+A photo, like the user one.
+
+#### PATCH /admin/tickets/:id
+
+```json
+{ "status": "resolved", "priority": "high", "assignedTo": "me", "resolutionNote": "The second payment was returned",
+  "cargoOutcome": null }
+```
+
+Any of them. `assignedTo` is `me`, an admin id or `null`. A `safety` ticket stays `high`. `cargoOutcome` (`returned_to_sender`, `handed_to_recipient` or `other_documented`) is where a loaded cargo went, only for a ticket about a trip, with `status: "resolved"` and a `resolutionNote`. Resolving sends the user a notification. A `closed` ticket cannot change or take messages.
+
+Errors: `TICKET_CLOSED`, `TICKET_LOCKED` (the proof of a cancelled loaded trip: only `closed`, `priority` and `assignedTo` can change), `INVALID_INPUT`, `NOT_FOUND`
 
 ### Live map
 

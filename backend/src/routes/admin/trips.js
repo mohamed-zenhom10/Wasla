@@ -160,6 +160,15 @@ async function loadAdminTrip(id, url) {
     tracking: await loadTracking(row.shipment_id),
     reviews: await tripReviews(id),
     chat: await chatCount('trip', id),
+    tickets: (await query(
+      `SELECT tk.id, tk.category, tk.priority, tk.status, tk.subject, tk.user_role, tk.created_at
+       FROM support_tickets tk JOIN trips t ON t.id = tk.trip_id
+       WHERE t.id = $1 OR (t.group_id IS NOT NULL AND t.group_id = $2) ORDER BY tk.id`,
+      [id, row.group_id],
+    )).rows.map((tk) => ({
+      id: tk.id, category: tk.category, priority: tk.priority, status: tk.status, subject: tk.subject,
+      role: tk.user_role, createdAt: tk.created_at,
+    })),
   };
 }
 

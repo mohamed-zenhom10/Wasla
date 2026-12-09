@@ -53,6 +53,18 @@ const TEXTS = {
     ar: (p) => ['الرحلة اتلغت', `الإدارة لغت رحلة ${p.groupId ? `الطلب المجمّع رقم ${p.groupId}` : `الشحنة رقم ${p.shipmentId}`}.`],
     en: (p) => ['Trip cancelled', `Wasla cancelled your trip for ${p.groupId ? `grouped order #${p.groupId}` : `shipment #${p.shipmentId}`}.`],
   },
+  ticket_opened: {
+    ar: (p) => ['رسالة من الدعم', `فريق الدعم فتح معاك موضوع: ${p.subject}`],
+    en: (p) => ['Message from support', `Wasla support opened a ticket with you: ${p.subject}`],
+  },
+  ticket_reply: {
+    ar: (p) => ['رد من الدعم', `فيه رد جديد على: ${p.subject}`],
+    en: (p) => ['Support replied', `There is a new reply on: ${p.subject}`],
+  },
+  ticket_resolved: {
+    ar: (p) => ['مشكلتك اتحلت', `فريق الدعم حل: ${p.subject}`],
+    en: (p) => ['Ticket resolved', `Wasla support resolved: ${p.subject}`],
+  },
 };
 
 const TO_DRIVER = ['trip_cancelled_by_customer', 'trip_cancelled_by_admin'];
