@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/models/shipment.dart';
+import 'package:main/models/shipment_group.dart';
 import 'package:main/pages/chat_page.dart';
 import 'package:main/pages/driver_matching_page.dart';
+import 'package:main/pages/group_details_page.dart';
 import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/services/chat_service.dart';
+import 'package:main/services/shipment_group_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
 import 'package:main/utils/pickup_time.dart';
@@ -27,7 +30,8 @@ class YourActivityPage extends StatefulWidget {
 }
 
 class _YourActivityPageState extends State<YourActivityPage> {
-  final _service = ShipmentService();
+  final _shipmentService = ShipmentService();
+  final _groupService = ShipmentGroupService();
   static const _statuses = [
     'active',
     'draft',
@@ -39,9 +43,12 @@ class _YourActivityPageState extends State<YourActivityPage> {
   ];
 
   String _status = 'active';
-  List<ShipmentListItem> _items = [];
-  int _page = 1;
-  bool _hasMore = false;
+  List<ShipmentListItem> _shipments = [];
+  List<ShipmentGroupListItem> _groups = [];
+  int _shipmentPage = 1;
+  int _groupPage = 1;
+  bool _shipmentHasMore = false;
+  bool _groupHasMore = false;
   bool _isLoading = false;
   String? _errorMessage;
   bool _loaded = false;
@@ -65,20 +72,27 @@ class _YourActivityPageState extends State<YourActivityPage> {
       _isLoading = true;
       _errorMessage = null;
     });
-    final requestPage = reset ? 1 : _page + 1;
+    final shipmentPage = reset ? 1 : _shipmentPage + 1;
+    final groupPage = reset ? 1 : _groupPage + 1;
     try {
-      final result = await _service.getShipments(
+      final shipmentResult = await _shipmentService.getShipments(
         status: _status,
-        page: requestPage,
+        page: shipmentPage,
       );
+      final groupResult = await _groupService.getMyGroups(page: groupPage);
       if (!mounted) return;
       setState(() {
-        _items = reset ? result.shipments : [..._items, ...result.shipments];
-        _page = result.page;
-        _hasMore = result.hasMore;
+        _shipments = reset ? shipmentResult.shipments : [..._shipments, ...shipmentResult.shipments];
+        _groups = reset ? groupResult.groups : [..._groups, ...groupResult.groups];
+        _shipmentPage = shipmentResult.page;
+        _groupPage = groupResult.page;
+        _shipmentHasMore = shipmentResult.hasMore;
+        _groupHasMore = groupResult.hasMore;
         _loaded = true;
       });
     } on ShipmentApiException catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } on ShipmentGroupException catch (error) {
       if (mounted) setState(() => _errorMessage = error.message);
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -118,7 +132,8 @@ class _YourActivityPageState extends State<YourActivityPage> {
                             if (value == null) return;
                             setState(() {
                               _status = value;
-                              _items = [];
+                              _shipments = [];
+                              _groups = [];
                               _loaded = false;
                             });
                             _load(reset: true);
@@ -142,19 +157,19 @@ class _YourActivityPageState extends State<YourActivityPage> {
                       message: _errorMessage!,
                       onRetry: () => _load(reset: true),
                     )
-                  else if (_loaded && _items.isEmpty)
-                    const _EmptyActivity(message: 'No shipments found.')
-                  else if (_isLoading && _items.isEmpty)
+                  else if (_loaded && _shipments.isEmpty && _groups.isEmpty)
+                    const _EmptyActivity(message: 'No shipments or group orders found.')
+                  else if (_isLoading && _shipments.isEmpty && _groups.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(32),
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else
-                    for (final item in _items) ...[
-                      _ShipmentCard(item: item),
-                      const SizedBox(height: 12),
-                    ],
-                  if (!widget.isPreview && _hasMore)
+                    _ActivityList(
+                      shipments: _shipments,
+                      groups: _groups,
+                    ),
+                  if (!widget.isPreview && (_shipmentHasMore || _groupHasMore))
                     TextButton(
                       onPressed: _isLoading ? null : () => _load(reset: false),
                       child: Text(_isLoading ? 'Loading...' : 'Load more'),
@@ -175,6 +190,67 @@ class _YourActivityPageState extends State<YourActivityPage> {
   }
 
   static String _statusLabel(String status) => TripStatusStyle.label(status);
+}
+
+class _ActivityList extends StatelessWidget {
+  const _ActivityList({
+    required this.shipments,
+    required this.groups,
+  });
+
+  final List<ShipmentListItem> shipments;
+  final List<ShipmentGroupListItem> groups;
+
+  @override
+  Widget build(BuildContext context) {
+    // Merge and sort by date (newest first)
+    // Use pickupWindowStart for shipments, createdAt for groups
+    final allItems = <_ActivityItem>[];
+    for (final s in shipments) {
+      allItems.add(_ActivityItem.shipment(s));
+    }
+    for (final g in groups) {
+      allItems.add(_ActivityItem.group(g));
+    }
+    allItems.sort((a, b) => b.sortDate.compareTo(a.sortDate));
+
+    return Column(
+      children: [
+        for (final item in allItems) ...[
+          if (item.isShipment)
+            _ShipmentCard(item: item.shipment!)
+          else
+            _GroupOrderCard(item: item.group!),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+}
+
+class _ActivityItem {
+  const _ActivityItem._({this.shipment, this.group});
+
+  final ShipmentListItem? shipment;
+  final ShipmentGroupListItem? group;
+
+  factory _ActivityItem.shipment(ShipmentListItem item) =>
+      _ActivityItem._(shipment: item);
+
+  factory _ActivityItem.group(ShipmentGroupListItem item) =>
+      _ActivityItem._(group: item);
+
+  bool get isShipment => shipment != null;
+
+  DateTime get sortDate {
+    if (shipment != null) {
+      return shipment!.pickupWindowStart ?? DateTime.fromMillisecondsSinceEpoch(0);
+    }
+    if (group != null) {
+      return group!.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0);
+  }
 }
 
 class _ShipmentCard extends StatelessWidget {
@@ -203,9 +279,19 @@ class _ShipmentCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.local_shipping_outlined,
-                color: AppColors.darkGreen,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.darkGreen.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'Shipment',
+                  style: AppTypography.bodyXs.copyWith(
+                    color: AppColors.darkGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -243,6 +329,83 @@ class _ShipmentCard extends StatelessWidget {
                 ),
               const Spacer(),
               _ChatBadgeButton(shipmentId: item.id, chat: item.chat),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _GroupOrderCard extends StatelessWidget {
+  const _GroupOrderCard({required this.item});
+
+  final ShipmentGroupListItem item;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(12),
+    onTap: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupDetailsPage(groupId: item.id),
+      ),
+    ),
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE4E6E3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'Group Order',
+                  style: AppTypography.bodyXs.copyWith(
+                    color: AppColors.accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Group #${item.id}',
+                  style: AppTypography.bodyMd.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Text(item.status, style: AppTypography.bodyXs),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('Pickup: ${item.pickupAddress ?? '—'}'),
+          if (item.stopsCount != null && item.stopsCount! > 0)
+            Text('${item.stopsCount} stop${item.stopsCount! > 1 ? 's' : ''}'),
+          if (item.nextStop != null)
+            Text('Next: ${item.nextStop}'),
+          if (item.totalAmount != null)
+            Text('Total: ${item.totalAmount}'),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Spacer(),
+              if (item.driverName != null)
+                Text(
+                  'Driver: ${item.driverName}',
+                  style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
+                ),
             ],
           ),
         ],
