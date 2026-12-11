@@ -96,6 +96,7 @@ export const settingFields = {
   backhaulMinDiscountPct: rate('backhaul_min_discount_pct'),
   aiLowConfidenceThreshold: decimal('ai_low_confidence_threshold', { max: 1, places: 3 }),
   disputeResponseHours: int('dispute_response_hours', 1, 720),
+  disputeWindowDays: shown(int('dispute_window_days', 1, 90)),
 };
 
 const num = (value) => (value === null ? null : Number(value));

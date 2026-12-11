@@ -193,7 +193,8 @@ No login needed. Returns the lists the apps show, only the active items:
   "settings": {
     "commissionRate": 0.15, "cancellationFee": "50.00", "groupDiscountPct": 0.05, "maxGroupStops": 5,
     "minScheduleLeadMinutes": 30, "companyInstapayHandle": "wasla@instapay", "companyBankName": null, "companyBankAccount": null,
-    "minTopupAmount": "50.00", "maxTopupAmount": "10000.00", "minDriverAge": 21, "driverPayoutWeekday": 0
+    "minTopupAmount": "50.00", "maxTopupAmount": "10000.00", "minDriverAge": 21, "driverPayoutWeekday": 0,
+    "disputeWindowDays": 3
   }
 }
 ```
@@ -1419,6 +1420,8 @@ Map libraries give this format directly. Lines that cross each other are refused
 - `GET /admin/settings`
 - `PATCH /admin/settings`: any of the settings
 
+`disputeWindowDays` (1 to 90) is how many days after a trip ends (delivered or cancelled) a dispute can be opened.
+
 `dispatchRadiusM` is the farthest a request can reach. The search starts at 5 km and grows up to it (see `GET /driver/offers`).
 
 ```json
@@ -1429,7 +1432,7 @@ Map libraries give this format directly. Lines that cross each other are refused
   "companyBankName": null, "companyBankAccount": null, "minTopupAmount": "50.00", "maxTopupAmount": "10000.00",
   "minDriverAge": 21, "driverPayoutWeekday": 0, "maxDeliveryCodeAttempts": 5, "locationStaleSeconds": 120,
   "autoOfflineAfterSeconds": 900, "maxDynamicMultiplier": 1.25, "backhaulDiscountAmount": "120.00",
-  "backhaulMinDiscountPct": 0.1, "aiLowConfidenceThreshold": 0.6, "disputeResponseHours": 24,
+  "backhaulMinDiscountPct": 0.1, "aiLowConfidenceThreshold": 0.6, "disputeResponseHours": 24, "disputeWindowDays": 3,
   "updatedBy": "1", "updatedAt": "..."
 }
 ```
