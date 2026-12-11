@@ -1168,6 +1168,8 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 | `document_rejected` | driver | the admin rejected a photo (`data.documentType`) |
 | `payout_account_rejected` | customer or driver | the admin rejected the payout account (`data.payoutAccountId`) |
 | `shipment_cancelled_by_admin` | customer | the admin cancelled the shipment (on the customer, or after loading) |
+| `dispute_opened` | customer or driver | the other side opened a dispute on their trip (`data.disputeId`) |
+| `dispute_response` | customer or driver | the other side answered their dispute (`data.disputeId`) |
 | `delivery_code_locked` | customer | the driver entered a wrong code too many times, support will send a new code (`data.ticketId`) |
 | `ticket_opened` | customer or driver | support opened a ticket with them (`data.ticketId`) |
 | `ticket_reply` | customer or driver | support answered a ticket (`data.ticketId`) |
@@ -1354,6 +1356,71 @@ Newest activity first, 20 per page (`?page=2`). `?status=active` (open or waitin
 The photo itself as the body, like the shipment photos. `?text=` adds words with it. Returns `201` with `{ ticket, messages }`.
 
 Errors: `TICKET_CLOSED`, `TOO_MANY_TICKETS`, `ROLE_REQUIRED`, `INVALID_INPUT`, `INVALID_IMAGE`, `NOT_FOUND`
+
+## Disputes
+
+A dispute is a complaint about a trip that needs a decision, maybe with money back. The customer or the driver opens it after the trip ends (delivered or cancelled), within `disputeWindowDays` days (3, in `GET /catalog` settings). The other side answers once. Then Wasla decides. Both sides see everything in the dispute.
+
+`GET /shipments/:id` and `GET /driver/trips/:id` have `dispute`:
+
+```json
+{ "tripId": "7", "canOpen": true, "openUntil": "...", "current": { "id": "4", "status": "awaiting_response" } }
+```
+
+`current` is the last dispute of the trip, or `null`. `dispute` is `null` before a driver accepts.
+
+```json
+{
+  "id": "4", "tripId": "7", "shipmentId": "12", "groupId": null, "openedBy": "customer", "mine": true,
+  "reason": "damaged_items", "description": "The table leg is broken",
+  "requestedResolution": "partial_refund", "requestedAmount": "50.00",
+  "status": "awaiting_response", "responseDueAt": "...", "response": null, "canRespond": false,
+  "resolution": null, "customerAmount": null, "driverAmount": null, "refundBorneBy": null,
+  "resolvedAt": null, "createdAt": "..."
+}
+```
+
+- `status`: `awaiting_response` (the other side has until `responseDueAt` to answer), `under_review` (Wasla is deciding), `resolved` or `rejected`.
+- `response`: `{ "statement": "...", "at": "..." }` once the other side answers.
+- `resolution`: `release_to_driver` (no refund), `refund_customer` (full refund), `split` (part refund), `no_financial_action` or `rejected`. `customerAmount` goes back to the customer wallet.
+
+### POST /me/disputes
+
+```json
+{ "shipmentId": "12", "reason": "damaged_items", "description": "The table leg is broken",
+  "requestedResolution": "partial_refund", "requestedAmount": "50.00" }
+```
+
+- The customer sends `shipmentId` (or `tripId`), the driver sends `tripId`. In a grouped order it is one drop-off.
+- `reason` for the customer: `damaged_items`, `missing_items`, `late_delivery`, `driver_behavior`, `payment_issue`, `other`. For the driver: `customer_behavior`, `payment_issue`, `other`.
+- `requestedResolution` (customer only): `review` (default), `full_refund` or `partial_refund` with `requestedAmount`. The most is what was paid for the trip and not given back, plus a late cancellation fee.
+- The other side gets a notification. Returns `201` with `{ dispute, evidence, timeline }`.
+
+### GET /me/disputes
+
+Disputes on my trips, opened by me or by the other side. Newest first, 20 per page. `?status=active` or `?status=done`.
+
+### GET /me/disputes/:id
+
+```json
+{
+  "dispute": { ... },
+  "evidence": [ { "id": "3", "url": "...", "from": "customer", "mine": true, "uploadedAt": "..." } ],
+  "timeline": [ { "type": "opened", "from": null, "to": "open", "note": null, "by": "customer", "at": "..." } ]
+}
+```
+
+`timeline` `type`: `opened`, `status_changed`, `evidence_added`, `response_added`, `evidence_requested` and `note_to_parties` (Wasla asks or tells both sides something, the text is in `note`), `resolved`. `by` is `customer`, `driver`, `support` or `system`.
+
+### POST /me/disputes/:id/response
+
+`{ "statement": "It was wrapped well at pickup" }`. Only the other side, once. The dispute goes to `under_review`. Returns `201`.
+
+### PUT /me/disputes/:id/evidence
+
+A photo as the body, like the shipment photos. 10 photos each at most. Returns `201`.
+
+Errors: `TRIP_NOT_ENDED`, `DISPUTE_WINDOW_PASSED` (with `openUntil`), `DISPUTE_OPEN` (with `disputeId`), `DISPUTE_CLOSED`, `NOT_RESPONDENT`, `ALREADY_RESPONDED`, `TOO_MANY_PHOTOS`, `INVALID_INPUT`, `INVALID_IMAGE`, `NOT_FOUND`
 
 ## Admin
 

@@ -57,6 +57,14 @@ const TEXTS = {
     ar: (p) => ['الشحنة اتلغت', `الإدارة لغت ${ref.ar(p)}. لو عندك سؤال كلّم الدعم.`],
     en: (p) => ['Shipment cancelled', `Wasla cancelled ${ref.en(p)}. Contact support if you have a question.`],
   },
+  dispute_opened: {
+    ar: (p) => ['شكوى جديدة', `فيه شكوى اتفتحت على الشحنة رقم ${p.shipmentId}. اقراها ورد عليها قبل ما المهلة تخلص.`],
+    en: (p) => ['New dispute', `A dispute was opened on shipment #${p.shipmentId}. Read it and answer before the deadline.`],
+  },
+  dispute_response: {
+    ar: (p) => ['رد على الشكوى', `الطرف التاني رد على الشكوى بتاعة الشحنة رقم ${p.shipmentId}.`],
+    en: (p) => ['Dispute answered', `The other side answered the dispute on shipment #${p.shipmentId}.`],
+  },
   delivery_code_locked: {
     ar: (p) => ['كود التسليم اتقفل', `الكود اتكتب غلط كذا مرة في ${ref.ar(p)}. فريق الدعم هيكلمك ويبعت كود جديد.`],
     en: (p) => ['Delivery code locked', `The code was entered wrong too many times for ${ref.en(p)}. Wasla support will contact you with a new code.`],
