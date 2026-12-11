@@ -16,6 +16,7 @@ import payoutsRouter from './payouts.js';
 import withdrawalsRouter from './withdrawals.js';
 import couponsRouter from './coupons.js';
 import ticketsRouter from './tickets.js';
+import disputesRouter from './disputes.js';
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.use(driversRouter);
 router.use(tripsRouter);
 router.use(walletsRouter);
 router.use(ticketsRouter);
+router.use(disputesRouter);
 router.use('/zones', zonesRouter);
 router.use('/settings', settingsRouter);
 router.use('/policies', policiesRouter);

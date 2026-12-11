@@ -162,6 +162,13 @@ async function loadAdminTrip(id, url) {
     tracking: await loadTracking(row.shipment_id),
     reviews: await tripReviews(id),
     chat: await chatCount('trip', id),
+    disputes: (await query(
+      'SELECT id, status, reason, opened_by, created_at FROM disputes WHERE trip_id = $1 ORDER BY id',
+      [id],
+    )).rows.map((d) => ({
+      id: d.id, status: d.status, reason: d.reason, openedByDriver: String(d.opened_by) === String(extra.driver_id),
+      createdAt: d.created_at,
+    })),
     tickets: (await query(
       `SELECT tk.id, tk.category, tk.priority, tk.status, tk.subject, tk.user_role, tk.created_at
        FROM support_tickets tk JOIN trips t ON t.id = tk.trip_id

@@ -65,6 +65,14 @@ const TEXTS = {
     ar: (p) => ['رد على الشكوى', `الطرف التاني رد على الشكوى بتاعة الشحنة رقم ${p.shipmentId}.`],
     en: (p) => ['Dispute answered', `The other side answered the dispute on shipment #${p.shipmentId}.`],
   },
+  dispute_update: {
+    ar: (p) => ['رسالة في الشكوى', `رسالة من وصلة في شكوى الشحنة رقم ${p.shipmentId}: ${p.note}`],
+    en: (p) => ['Dispute message', `Wasla wrote on the dispute of shipment #${p.shipmentId}: ${p.note}`],
+  },
+  dispute_resolved: {
+    ar: (p) => ['الشكوى اتقفلت', `وصلة أخدت قرار في شكوى الشحنة رقم ${p.shipmentId}. افتحها تشوف القرار.`],
+    en: (p) => ['Dispute decided', `Wasla decided the dispute on shipment #${p.shipmentId}. Open it to see the decision.`],
+  },
   delivery_code_locked: {
     ar: (p) => ['كود التسليم اتقفل', `الكود اتكتب غلط كذا مرة في ${ref.ar(p)}. فريق الدعم هيكلمك ويبعت كود جديد.`],
     en: (p) => ['Delivery code locked', `The code was entered wrong too many times for ${ref.en(p)}. Wasla support will contact you with a new code.`],

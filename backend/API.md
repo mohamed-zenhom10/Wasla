@@ -1170,6 +1170,8 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 | `shipment_cancelled_by_admin` | customer | the admin cancelled the shipment (on the customer, or after loading) |
 | `dispute_opened` | customer or driver | the other side opened a dispute on their trip (`data.disputeId`) |
 | `dispute_response` | customer or driver | the other side answered their dispute (`data.disputeId`) |
+| `dispute_update` | customer and driver | Wasla asked for photos or wrote to both sides (`data.disputeId`, the note is in the body) |
+| `dispute_resolved` | customer and driver | Wasla decided the dispute (`data.disputeId`) |
 | `delivery_code_locked` | customer | the driver entered a wrong code too many times, support will send a new code (`data.ticketId`) |
 | `ticket_opened` | customer or driver | support opened a ticket with them (`data.ticketId`) |
 | `ticket_reply` | customer or driver | support answered a ticket (`data.ticketId`) |
@@ -1748,6 +1750,62 @@ A photo, like the user one.
 Any of them. `assignedTo` is `me`, an admin id or `null`. A `safety` ticket stays `high`. `cargoOutcome` (`returned_to_sender`, `handed_to_recipient` or `other_documented`) is where a loaded cargo went, only for a ticket about a trip, with `status: "resolved"` and a `resolutionNote`. Resolving sends the user a notification. A `closed` ticket cannot change or take messages.
 
 Errors: `TICKET_CLOSED`, `TICKET_LOCKED` (the proof of a cancelled loaded trip: only `closed`, `priority` and `assignedTo` can change), `INVALID_INPUT`, `NOT_FOUND`
+
+### Disputes
+
+#### GET /admin/disputes?status=active&priority=&assignedTo=&overdue=&search=&page=1
+
+- `status`: `active` (open, awaiting_response or under_review, the default), one status, or `all`.
+- `priority`: `low`, `medium` or `high`. `assignedTo`: `me`, `none` or an admin id.
+- `overdue=true`: still waiting for the other side after `responseDueAt`.
+- `search`: dispute, trip or shipment number, or the customer or driver name or phone.
+
+Open ones first, then `high`, then the oldest. 20 per page with `total`. Each dispute is the same as in Disputes (with `mine: false`), plus `customer` and `driver` (`id`, `name`, `phone`, `language`), `priority`, `assignedTo`, `overdue` and `adminNotes`.
+
+#### GET /admin/disputes/:id
+
+`{ dispute, evidence, timeline, proof }`. `proof` is what happened on the trip:
+
+```json
+{
+  "tripStatus": "delivered", "deliveredAt": "...", "cancelledAt": null, "cancellationParty": null,
+  "cancellationFee": "0.00", "deliveryCodeVerifiedAt": "...", "deliveryCodeAttempts": 1,
+  "photos": { "pickup": ["..."], "delivery": ["..."] },
+  "payment": { "method": "wallet", "payer": "sender", "amount": "384.48", "status": "paid" },
+  "refunds": [ { "amount": "20.00", "reasonType": "dispute", "fee": false, "disputeId": "4", "at": "..." } ],
+  "refundable": "364.48"
+}
+```
+
+`refundable` is the most that can still go back to the customer: the payment not given back yet, plus a late cancellation fee not given back yet.
+
+#### PATCH /admin/disputes/:id
+
+`{ "assignedTo": "me", "priority": "high", "status": "under_review" }`, any of them. `status` here is only `awaiting_response` or `under_review`, the end is `resolve`.
+
+#### POST /admin/disputes/:id/events
+
+```json
+{ "type": "evidence_requested", "note": "Please send a photo of the wrapping" }
+```
+
+`type` is `evidence_requested` or `note_to_parties`. Both sides see it in the timeline and get a notification with the note. Write it in their language (`customer.language` and `driver.language`). Returns `201`.
+
+#### POST /admin/disputes/:id/resolve
+
+```json
+{ "resolution": "split", "customerAmount": "20.00", "driverAmount": "0.00", "refundBorneBy": "driver",
+  "adminNotes": "Leg broken, wrapping was thin" }
+```
+
+- `resolution`: `release_to_driver` (no refund), `refund_customer`, `split`, `no_financial_action` or `rejected`.
+- `refund_customer` and `split` need `customerAmount` (at most `refundable`) and `refundBorneBy`: `driver` (taken from his wallet) or `platform`. `split` also needs `driverAmount` (what the driver keeps, for the record).
+- A dispute opened by the driver is only `no_financial_action` or `rejected`.
+- The money goes back to the customer wallet in the same step. Both sides get a notification. `adminNotes` stay for the admins.
+
+Errors: `DISPUTE_CLOSED`, `INVALID_INPUT` (with `max` when the amount is too big), `NOT_FOUND`
+
+The trip in `GET /admin/trips/:id` also has `disputes`: `id`, `status`, `reason`, `openedByDriver`, `createdAt`.
 
 ### Live map
 
