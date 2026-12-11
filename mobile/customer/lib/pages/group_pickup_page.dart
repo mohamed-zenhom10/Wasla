@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
-import 'package:main/components/app_page_header.dart';
-import 'package:main/components/auth_components.dart';
+import 'package:main/components/cargo_components.dart';
 import 'package:main/models/shipment_group.dart';
 import 'package:main/pages/location_picker_page.dart';
 import 'package:main/theme/app_theme.dart';
@@ -159,170 +158,149 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
+    return CargoPageScaffold(
+      title: 'Group Pickup',
+      step: 0,
+      buttonText: 'Continue',
+      onContinue: _submit,
+      child: Form(
+        key: _formKey,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppPageHeader(
-              title: 'Group Pickup',
-              trailing: TextButton(
-                onPressed: _submit,
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.darkGreen,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(
-                  'Continue',
-                  style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.darkGreen,
-                    fontWeight: FontWeight.w600,
+            Text(
+              'Where should we pick up?',
+              style: AppTypography.headingSm,
+            ),
+            const SizedBox(height: 16),
+            CargoTextField(
+              controller: _addressController,
+              label: 'Pickup Location',
+              hint: 'Enter pickup address',
+              icon: Icons.location_on_outlined,
+              readOnly: true,
+              onTap: _pickLocation,
+              suffixIcon: const Icon(Icons.chevron_right, color: AppColors.darkGreen),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Enter pickup address';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Pickup Type',
+              style: AppTypography.labelMd,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _PickupTypeChip(
+                    label: 'Now',
+                    value: 'now',
+                    selected: _pickupType == 'now',
+                    onTap: () => setState(() => _pickupType = 'now'),
                   ),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _PickupTypeChip(
+                    label: 'Scheduled',
+                    value: 'scheduled',
+                    selected: _pickupType == 'scheduled',
+                    onTap: () => setState(() => _pickupType = 'scheduled'),
+                  ),
+                ),
+              ],
             ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            if (_pickupType == 'scheduled') ...[
+              const SizedBox(height: 16),
+              Text(
+                'Select Pickup Time',
+                style: AppTypography.labelMd,
+              ),
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: _pickDateTime,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.light,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Row(
                     children: [
-                      Text(
-                        'Where should we pick up?',
-                        style: AppTypography.headingSm,
+                      const Icon(
+                        Icons.calendar_today_outlined,
+                        color: AppColors.darkGreen,
+                        size: 20,
                       ),
-                      const SizedBox(height: 16),
-                      _LocationInput(
-                        controller: _addressController,
-                        label: 'Pickup Location',
-                        hint: 'Enter pickup address',
-                        onTap: _pickLocation,
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Enter pickup address';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Pickup Type',
-                        style: AppTypography.labelMd,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _PickupTypeChip(
-                              label: 'Now',
-                              value: 'now',
-                              selected: _pickupType == 'now',
-                              onTap: () => setState(() => _pickupType = 'now'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _PickupTypeChip(
-                              label: 'Scheduled',
-                              value: 'scheduled',
-                              selected: _pickupType == 'scheduled',
-                              onTap: () => setState(() => _pickupType = 'scheduled'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_pickupType == 'scheduled') ...[
-                        const SizedBox(height: 16),
-                        Text(
-                          'Select Pickup Time',
-                          style: AppTypography.labelMd,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _scheduledAt != null
+                              ? '${_formatDate(_scheduledAt!)} at ${_scheduledTime!.format(context)}'
+                              : 'Choose Date & Time',
+                          style: _scheduledAt != null
+                              ? AppTypography.bodyMd
+                              : AppTypography.bodyMd.copyWith(
+                                  color: AppColors.gray,
+                                ),
                         ),
-                        const SizedBox(height: 8),
-                        InkWell(
-                          onTap: _pickDateTime,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 16,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.light,
-                              borderRadius: BorderRadius.circular(AppRadius.md),
-                              border: Border.all(color: AppColors.borderLight),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.calendar_today_outlined,
-                                  color: AppColors.darkGreen,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    _scheduledAt != null
-                                        ? '${_formatDate(_scheduledAt!)} at ${_scheduledTime!.format(context)}'
-                                        : 'Choose Date & Time',
-                                    style: _scheduledAt != null
-                                        ? AppTypography.bodyMd
-                                        : AppTypography.bodyMd.copyWith(
-                                            color: AppColors.gray,
-                                          ),
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  color: AppColors.darkGreen,
-                                  size: 20,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      Text(
-                        'Recipient Details (Optional)',
-                        style: AppTypography.headingSm,
                       ),
-                      const SizedBox(height: 16),
-                      _LabeledInput(
-                        label: 'Recipient Name',
-                        controller: _recipientNameController,
-                        icon: Icons.person_outline,
-                        keyboardType: TextInputType.name,
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: 16),
-                      _LabeledInput(
-                        label: 'Recipient Phone',
-                        controller: _recipientPhoneController,
-                        icon: Icons.phone_outlined,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: 16),
-                      _LabeledInput(
-                        label: 'Notes (Optional)',
-                        controller: _notesController,
-                        icon: Icons.note_outlined,
-                        keyboardType: TextInputType.text,
-                        textInputAction: TextInputAction.done,
-                        maxLines: 3,
-                      ),
-                      const SizedBox(height: 24),
-                      NoticePanel(
-                        icon: Icons.info_outline,
-                        text: 'The driver will call the recipient when arriving at the pickup location.',
+                      const Icon(
+                        Icons.chevron_right,
+                        color: AppColors.darkGreen,
+                        size: 20,
                       ),
                     ],
                   ),
                 ),
               ),
+            ],
+            const SizedBox(height: 24),
+            Text(
+              'Recipient Details (Optional)',
+              style: AppTypography.headingSm,
+            ),
+            const SizedBox(height: 16),
+            CargoTextField(
+              controller: _recipientNameController,
+              label: 'Recipient Name',
+              hint: 'Enter recipient name',
+              icon: Icons.person_outline,
+              keyboardType: TextInputType.name,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 16),
+            CargoTextField(
+              controller: _recipientPhoneController,
+              label: 'Recipient Phone',
+              hint: 'Enter recipient phone',
+              icon: Icons.phone_outlined,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 16),
+            CargoTextField(
+              controller: _notesController,
+              label: 'Notes (Optional)',
+              hint: 'Enter notes',
+              icon: Icons.note_outlined,
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.done,
+              maxLines: 3,
+            ),
+            const SizedBox(height: 24),
+            NoticePanel(
+              icon: Icons.info_outline,
+              text: 'The driver will call the recipient when arriving at the pickup location.',
             ),
           ],
         ),
@@ -336,119 +314,6 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
     return '${date.day} ${months[date.month - 1]} ${date.year}';
-  }
-}
-
-class _LocationInput extends StatelessWidget {
-  const _LocationInput({
-    required this.controller,
-    required this.label,
-    required this.hint,
-    required this.onTap,
-    this.validator,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final String hint;
-  final VoidCallback onTap;
-  final String? Function(String?)? validator;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppTypography.labelMd),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: controller,
-          readOnly: true,
-          onTap: onTap,
-          style: AppTypography.bodyMd,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: AppTypography.bodySm.copyWith(color: AppColors.gray),
-            prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.darkGreen),
-            suffixIcon: const Icon(Icons.chevron_right, color: AppColors.darkGreen),
-            filled: true,
-            fillColor: AppColors.light,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide(color: AppColors.borderLight),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColors.accent, width: 2),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColors.accent),
-            ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          ),
-          validator: validator,
-        ),
-      ],
-    );
-  }
-}
-
-class _LabeledInput extends StatelessWidget {
-  const _LabeledInput({
-    required this.label,
-    required this.controller,
-    required this.icon,
-    required this.keyboardType,
-    required this.textInputAction,
-    this.maxLines = 1,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final IconData icon;
-  final TextInputType keyboardType;
-  final TextInputAction textInputAction;
-  final int maxLines;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppTypography.labelMd),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: controller,
-          keyboardType: keyboardType,
-          textInputAction: textInputAction,
-          maxLines: maxLines,
-          style: AppTypography.bodyMd,
-          decoration: InputDecoration(
-            prefixIcon: Icon(icon, color: AppColors.darkGreen),
-            filled: true,
-            fillColor: AppColors.light,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: BorderSide(color: AppColors.borderLight),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              borderSide: const BorderSide(color: AppColors.accent, width: 2),
-            ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          ),
-        ),
-      ],
-    );
   }
 }
 

@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart' show LatLng;
-import 'package:main/components/app_page_header.dart';
+import 'package:main/components/cargo_components.dart';
 import 'package:main/models/shipment_group.dart';
-import 'package:main/pages/location_picker_page.dart';
+import 'package:main/pages/stop_details_page.dart';
+import 'package:main/services/shipment_group_service.dart';
 import 'package:main/theme/app_theme.dart';
 
 class GroupStopsPage extends StatefulWidget {
   const GroupStopsPage({
     super.key,
+    required this.groupId,
     required this.onComplete,
     this.initialStops = const [],
   });
 
+  final String groupId;
   final ValueChanged<List<GroupStop>> onComplete;
   final List<GroupStop> initialStops;
 
@@ -20,84 +22,121 @@ class GroupStopsPage extends StatefulWidget {
 }
 
 class _GroupStopsPageState extends State<GroupStopsPage> {
+  final _service = ShipmentGroupService();
   late List<GroupStop> _stops;
 
   @override
   void initState() {
     super.initState();
     _stops = List.from(widget.initialStops);
-    // Ensure sequences are correct
-    for (int i = 0; i < _stops.length; i++) {
-      if (_stops[i].sequence != i + 1) {
-        _stops[i] = _stops[i].copyWith(sequence: i + 1);
+    _loadStops();
+  }
+
+  Future<void> _loadStops() async {
+    try {
+      final group = await _service.getGroup(widget.groupId);
+      if (!mounted) return;
+      setState(() {
+        _stops = group.stops;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to load stops: ${_getErrorMessage(e)}')),
+        );
       }
     }
   }
 
   Future<void> _addStop() async {
-    final result = await Navigator.of(context).push<PickedLocation>(
+    final result = await Navigator.of(context).push<GroupStop>(
       MaterialPageRoute(
-        builder: (_) => LocationPickerPage(
-          title: 'Stop ${_stops.length + 1} Location',
+        builder: (_) => StopDetailsPage(
+          groupId: widget.groupId,
+          isEditing: false,
+          onSave: (stop) => stop,
         ),
       ),
     );
     if (result != null && mounted) {
       setState(() {
-        _stops.add(GroupStop(
-          id: 'stop_${DateTime.now().millisecondsSinceEpoch}',
-          address: result.address,
-          latitude: result.point.latitude,
-          longitude: result.point.longitude,
-          sequence: _stops.length + 1,
-        ));
+        _stops.add(result);
       });
     }
   }
 
   Future<void> _editStop(int index) async {
     final stop = _stops[index];
-    final result = await Navigator.of(context).push<PickedLocation>(
+    final result = await Navigator.of(context).push<GroupStop>(
       MaterialPageRoute(
-        builder: (_) => LocationPickerPage(
-          title: 'Stop ${index + 1} Location',
-          initialPoint: LatLng(stop.latitude, stop.longitude),
+        builder: (_) => StopDetailsPage(
+          groupId: widget.groupId,
+          stop: stop,
+          isEditing: true,
+          onSave: (stop) => stop,
         ),
       ),
     );
     if (result != null && mounted) {
       setState(() {
-        _stops[index] = stop.copyWith(
-          address: result.address,
-          latitude: result.point.latitude,
-          longitude: result.point.longitude,
-        );
+        _stops[index] = result;
       });
     }
   }
 
-  void _removeStop(int index) {
-    setState(() {
-      _stops.removeAt(index);
-      // Re-sequence remaining stops
-      for (int i = 0; i < _stops.length; i++) {
-        _stops[i] = _stops[i].copyWith(sequence: i + 1);
+  Future<void> _removeStop(int index) async {
+    final stop = _stops[index];
+    try {
+      await _service.removeStop(widget.groupId, stop.id);
+      if (!mounted) return;
+      setState(() {
+        _stops.removeAt(index);
+        // Re-sequence remaining stops
+        for (int i = 0; i < _stops.length; i++) {
+          _stops[i] = _stops[i].copyWith(sequence: i + 1);
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to remove stop: ${_getErrorMessage(e)}')),
+        );
       }
-    });
+    }
   }
 
-  void _reorderStops(int oldIndex, int newIndex) {
+  Future<void> _reorderStops(int oldIndex, int newIndex) async {
     if (oldIndex < newIndex) {
       newIndex -= 1;
     }
+    final newStops = List<GroupStop>.from(_stops);
+    final stop = newStops.removeAt(oldIndex);
+    newStops.insert(newIndex, stop);
+    // Re-sequence all stops locally
+    for (int i = 0; i < newStops.length; i++) {
+      newStops[i] = newStops[i].copyWith(sequence: i + 1);
+    }
+
     setState(() {
-      final stop = _stops.removeAt(oldIndex);
-      _stops.insert(newIndex, stop);
-      // Re-sequence all stops
-      for (int i = 0; i < _stops.length; i++) {
-        _stops[i] = _stops[i].copyWith(sequence: i + 1);
-      }
+      _stops = newStops;
     });
+
+    // Persist the new order to the server
+    try {
+      await _service.reorderStops(
+        widget.groupId,
+        _stops.map((s) => s.id).toList(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      // Revert on failure - reload from server
+      _loadStops();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to reorder stops: ${_getErrorMessage(e)}')),
+      );
+    }
   }
 
   void _submit() {
@@ -110,60 +149,43 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
     widget.onComplete(_stops);
   }
 
+  String _getErrorMessage(dynamic error) {
+    if (error is ShipmentGroupException) {
+      return error.message;
+    }
+    return error.toString();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            AppPageHeader(
-              title: 'Group Stops',
-              trailing: TextButton(
-                onPressed: _submit,
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.darkGreen,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(
-                  'Continue',
-                  style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.darkGreen,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+    return CargoPageScaffold(
+      title: 'Group Stops',
+      step: 0,
+      buttonText: 'Continue',
+      onContinue: _submit,
+      child: ReorderableListView(
+        onReorderItem: (int oldIndex, int newIndex) {
+          // Adjust newIndex for the item being removed (deprecated onReorder adjusted automatically)
+          if (oldIndex < newIndex) {
+            newIndex -= 1;
+          }
+          _reorderStops(oldIndex, newIndex);
+        },
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        children: [
+          for (int i = 0; i < _stops.length; i++)
+            _StopCard(
+              key: ValueKey(_stops[i].id),
+              index: i,
+              stop: _stops[i],
+              onEdit: () => _editStop(i),
+              onRemove: () => _removeStop(i),
             ),
-            Expanded(
-              child: ReorderableListView(
-                onReorder: (oldIndex, newIndex) {
-                  // Adjust newIndex for the item being removed
-                  if (oldIndex < newIndex) {
-                    newIndex -= 1;
-                  }
-                  _reorderStops(oldIndex, newIndex);
-                },
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                children: [
-                  for (int i = 0; i < _stops.length; i++)
-                    _StopCard(
-                      key: ValueKey(_stops[i].id),
-                      index: i,
-                      stop: _stops[i],
-                      onEdit: () => _editStop(i),
-                      onRemove: () => _removeStop(i),
-                    ),
-                  _AddStopCard(
-                    key: const ValueKey('add_stop'),
-                    onTap: _addStop,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          _AddStopCard(
+            key: const ValueKey('add_stop'),
+            onTap: _addStop,
+          ),
+        ],
       ),
     );
   }

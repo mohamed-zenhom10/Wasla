@@ -151,6 +151,11 @@ class CargoTextField extends StatelessWidget {
     this.validator,
     this.errorText,
     this.textCapitalization = TextCapitalization.sentences,
+    this.readOnly = false,
+    this.onTap,
+    this.suffixIcon,
+    this.labelStyle,
+    this.textInputAction,
   });
 
   final String label;
@@ -162,6 +167,11 @@ class CargoTextField extends StatelessWidget {
   final String? Function(String?)? validator;
   final String? errorText;
   final TextCapitalization textCapitalization;
+  final bool readOnly;
+  final VoidCallback? onTap;
+  final Widget? suffixIcon;
+  final TextStyle? labelStyle;
+  final TextInputAction? textInputAction;
 
   @override
   Widget build(BuildContext context) {
@@ -170,11 +180,12 @@ class CargoTextField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: AppColors.darkGreen,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+          style: labelStyle ??
+              const TextStyle(
+                color: AppColors.darkGreen,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
         ),
         const SizedBox(height: 8),
         TextFormField(
@@ -183,11 +194,15 @@ class CargoTextField extends StatelessWidget {
           maxLines: maxLines,
           keyboardType: keyboardType,
           textCapitalization: textCapitalization,
+          readOnly: readOnly,
+          onTap: onTap,
+          textInputAction: textInputAction,
           style: const TextStyle(color: AppColors.darkGreen, fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
             errorText: errorText,
             prefixIcon: icon == null ? null : Icon(icon, size: 20),
+            suffixIcon: suffixIcon,
             filled: true,
             fillColor: AppColors.light,
             contentPadding: const EdgeInsets.symmetric(
@@ -313,6 +328,43 @@ class CargoOptionCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Shared notice panel component for displaying informational messages
+class NoticePanel extends StatelessWidget {
+  const NoticePanel({
+    super.key,
+    required this.icon,
+    required this.text,
+  });
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.light,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: AppColors.accent, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              text,
+              style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+            ),
+          ),
+        ],
       ),
     );
   }

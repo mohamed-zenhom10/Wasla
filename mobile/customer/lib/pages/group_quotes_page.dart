@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:main/components/app_page_header.dart';
-import 'package:main/components/auth_components.dart';
+import 'package:main/components/cargo_components.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/models/shipment_group.dart';
 import 'package:main/services/language_service.dart';
@@ -57,10 +56,17 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = _getErrorMessage(e);
         _isLoading = false;
       });
     }
+  }
+
+  String _getErrorMessage(dynamic error) {
+    if (error is ShipmentGroupException) {
+      return error.message;
+    }
+    return error.toString();
   }
 
   Future<void> _acceptQuote(GroupQuote quote) async {
@@ -96,7 +102,7 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to accept quote: $e')),
+        SnackBar(content: Text('Failed to accept quote: ${_getErrorMessage(e)}')),
       );
     }
   }
@@ -105,24 +111,24 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
   Widget build(BuildContext context) {
     final isArabic = LanguageService.isArabic;
 
-    return Scaffold(
-      backgroundColor: AppColors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            AppPageHeader(title: 'Available Quotes'),
-            Expanded(
-              child: _buildBody(isArabic),
-            ),
-          ],
-        ),
-      ),
+    return CargoPageScaffold(
+      title: isArabic ? 'عروض الأسعار المتاحة' : 'Available Quotes',
+      step: 0,
+      buttonText: isArabic ? 'تحديث' : 'Refresh',
+      onContinue: _loadQuotes,
+      isLoading: _isLoading,
+      child: _buildBody(isArabic),
     );
   }
 
   Widget _buildBody(bool isArabic) {
     if (_isLoading && _quotes.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.accent));
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator(color: AppColors.accent),
+        ),
+      );
     }
 
     if (_error != null) {
@@ -130,7 +136,7 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
         isArabic: isArabic,
         icon: Icons.cloud_off_outlined,
         title: isArabic ? 'تعذر تحميل عروض الأسعار' : 'Could not load quotes',
-        message: isArabic ? 'يرجى المحاولة مرة أخرى' : 'Please try again',
+        message: _error!,
         onRetry: _loadQuotes,
       );
     }
@@ -149,8 +155,8 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
 
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_acceptedQuote != null) ...[
             _AcceptedQuoteBanner(quote: _acceptedQuote!),

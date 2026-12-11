@@ -6,7 +6,12 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:main/components/app_page_header.dart';
 import 'package:main/components/customer_tracking_map.dart';
 import 'package:main/components/main_button.dart';
+import 'package:main/components/second_button.dart';
 import 'package:main/models/shipment.dart';
+import 'package:main/pages/group_pickup_page.dart';
+import 'package:main/pages/group_stops_page.dart';
+import 'package:main/pages/group_quotes_page.dart';
+import 'package:main/services/shipment_group_service.dart';
 import 'package:main/pages/cargo_category_page.dart';
 import 'package:main/pages/capture_cargo_page.dart';
 import 'package:main/pages/location_picker_page.dart';
@@ -163,6 +168,51 @@ class HomeScreenState extends State<HomeScreen> {
 
   void _requestMove() {
     _startOrder();
+  }
+
+  void _createGroupOrder() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupPickupPage(
+          onComplete: (pickup) async {
+            // Step 1: Create the group order via API to get a groupId
+            final service = ShipmentGroupService();
+            try {
+              final group = await service.createGroupOrder(
+                pickup: pickup,
+                helpersCount: 0, // Default helpers count from GroupPickupPage
+              );
+              if (!mounted) return;
+
+              // Step 2: Navigate to GroupStopsPage with the groupId to manage stops
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => GroupStopsPage(
+                    groupId: group.id,
+                    onComplete: (stops) async {
+                      // Stops have been added to the group via API in GroupStopsPage
+                      // Step 3: Navigate to GroupQuotesPage with the groupId
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => GroupQuotesPage(
+                            groupId: group.id,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+            } catch (e) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Failed to create group order: $e')),
+              );
+            }
+          },
+        ),
+      ),
+    );
   }
 
   bool _hasBookingData(CargoOrderDraft draft) {
@@ -422,6 +472,12 @@ class HomeScreenState extends State<HomeScreen> {
               MainButton(
                 text: 'Move something',
                 onPressed: _requestMove,
+                borderRadius: 8,
+              ),
+              const SizedBox(height: 12),
+              WaslaButtonTwo(
+                text: 'Create Group Order',
+                onPressed: _createGroupOrder,
                 borderRadius: 8,
               ),
               if (_activeBookingDrafts.isNotEmpty) ...[

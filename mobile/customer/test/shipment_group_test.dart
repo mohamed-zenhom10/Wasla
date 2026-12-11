@@ -309,10 +309,6 @@ void main() {
         expect(body['pickup']['address'], 'Nasr City');
         expect(body['pickup']['lat'], 30.0444);
         expect(body['pickup']['lng'], 31.2357);
-        expect(body['stops'].length, 2);
-        expect(body['stops'][0]['address'], 'Stop 1');
-        expect(body['stops'][1]['address'], 'Stop 2');
-        expect(body['cargoCategoryId'], '1');
         expect(body['helpersCount'], 1);
         expect(body['paymentMethod'], 'cash');
         expect(request.headers['authorization'], 'Bearer $token');
@@ -331,23 +327,6 @@ void main() {
         latitude: 30.0444,
         longitude: 31.2357,
       ),
-      stops: const [
-        GroupStop(
-          id: 'S1',
-          address: 'Stop 1',
-          latitude: 30.05,
-          longitude: 31.24,
-          sequence: 1,
-        ),
-        GroupStop(
-          id: 'S2',
-          address: 'Stop 2',
-          latitude: 30.06,
-          longitude: 31.25,
-          sequence: 2,
-        ),
-      ],
-      cargoCategoryId: '1',
       helpersCount: 1,
       paymentMethod: 'cash',
     );

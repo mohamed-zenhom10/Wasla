@@ -28,7 +28,7 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
   late final TextEditingController _recipientNameController;
   late final TextEditingController _recipientPhoneController;
   IsoCode _recipientPhoneCountry = IsoCode.EG;
-  bool _isScheduled = false;
+  String _pickupType = 'now';
   DateTime? _scheduledAt;
   String _language = 'en';
 
@@ -68,7 +68,7 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
         text: widget.draft.recipientPhone,
       );
     }
-    _isScheduled = widget.draft.pickupType == 'scheduled';
+    _pickupType = widget.draft.pickupType == 'scheduled' ? 'scheduled' : 'now';
     _scheduledAt =
         widget.draft.scheduledAt ??
         DateTime.now().add(
@@ -130,8 +130,8 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
                 ) ??
                 '')
           : ''
-      ..pickupType = _isScheduled ? 'scheduled' : 'now'
-      ..scheduledAt = _isScheduled ? _scheduledAt : null;
+      ..pickupType = _pickupType == 'scheduled' ? 'scheduled' : 'now'
+      ..scheduledAt = _pickupType == 'scheduled' ? _scheduledAt : null;
     widget.draft.fieldErrors.clear();
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -187,24 +187,68 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
             ),
             const SizedBox(height: 18),
             const CargoSectionLabel('Pickup schedule'),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('As soon as possible')),
-                ButtonSegment(value: true, label: Text('Schedule')),
+            Row(
+              children: [
+                Expanded(
+                  child: _PickupTypeChip(
+                    label: 'Now',
+                    value: 'now',
+                    selected: _pickupType == 'now',
+                    onTap: () => setState(() => _pickupType = 'now'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _PickupTypeChip(
+                    label: 'Scheduled',
+                    value: 'scheduled',
+                    selected: _pickupType == 'scheduled',
+                    onTap: () => setState(() => _pickupType = 'scheduled'),
+                  ),
+                ),
               ],
-              selected: {_isScheduled},
-              onSelectionChanged: (selection) =>
-                  setState(() => _isScheduled = selection.first),
             ),
-            if (_isScheduled) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _pickSchedule,
-                icon: const Icon(Icons.calendar_today_outlined),
-                label: Text(
-                  _scheduledAt == null
-                      ? 'Choose pickup date and time'
-                      : _formatSchedule(_scheduledAt!),
+            if (_pickupType == 'scheduled') ...[
+              const SizedBox(height: 16),
+              InkWell(
+                onTap: _pickSchedule,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.light,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.borderLight),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.calendar_today_outlined,
+                        color: AppColors.darkGreen,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _scheduledAt != null
+                              ? _formatSchedule(_scheduledAt!)
+                              : 'Choose pickup date and time',
+                          style: _scheduledAt != null
+                              ? AppTypography.bodyMd
+                              : AppTypography.bodyMd.copyWith(
+                                  color: AppColors.gray,
+                                ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        color: AppColors.darkGreen,
+                        size: 20,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (widget.draft.fieldErrors['pickupAt'] case final error?)
@@ -306,11 +350,15 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
               ),
             ],
             const SizedBox(height: 18),
+            Text(
+              'Helpers',
+              style: AppTypography.labelMd,
+            ),
+            const SizedBox(height: 8),
             TextFormField(
               initialValue: '${widget.draft.helpersCount}',
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: 'Helpers',
                 filled: true,
                 fillColor: AppColors.light,
                 errorText: widget.draft.fieldErrors['helpersCount'],
@@ -532,4 +580,46 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
   String _formatSchedule(DateTime dateTime) =>
       '${dateTime.day}/${dateTime.month}/${dateTime.year} '
       '${TimeOfDay.fromDateTime(dateTime).format(context)}';
+}
+
+class _PickupTypeChip extends StatelessWidget {
+  const _PickupTypeChip({
+    required this.label,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent : AppColors.light,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.borderLight,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: AppTypography.bodyMd.copyWith(
+              color: selected ? AppColors.white : AppColors.darkGreen,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

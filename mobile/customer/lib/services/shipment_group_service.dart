@@ -11,31 +11,21 @@ class ShipmentGroupService {
   final http.Client? client;
 
   /// Create a new group order draft
+  /// POST /shipment-groups with common pickup info and helpers count only
+  /// Stops are added separately via POST /shipment-groups/:id/stops
   Future<ShipmentGroup> createGroupOrder({
     required GroupPickup pickup,
-    required List<GroupStop> stops,
-    String? cargoCategoryId,
-    String? cargoDescription,
-    bool? isFragile,
-    double? weightKg,
     int? helpersCount,
     String? paymentMethod,
     String? farePaidBy,
   }) async {
     final body = {
       'pickup': pickup.toJson(),
-      'stops': stops.map((s) => s.toJson()).toList(),
-      if (cargoCategoryId != null && cargoCategoryId.trim().isNotEmpty)
-        'cargoCategoryId': cargoCategoryId.trim(),
-      if (cargoDescription != null && cargoDescription.trim().isNotEmpty)
-        'cargoDescription': cargoDescription.trim(),
-      if (isFragile != null) 'isFragile': isFragile,
-      if (weightKg != null) 'weightKg': weightKg,
       if (helpersCount != null) 'helpersCount': helpersCount,
-      if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
-        'paymentMethod': paymentMethod.trim(),
-      if (farePaidBy != null && farePaidBy.trim().isNotEmpty)
-        'farePaidBy': farePaidBy.trim(),
+      if (paymentMethod?.trim().isNotEmpty == true)
+        'paymentMethod': paymentMethod!.trim(),
+      if (farePaidBy?.trim().isNotEmpty == true)
+        'farePaidBy': farePaidBy!.trim(),
     };
 
     final response = await _request(
@@ -45,6 +35,212 @@ class ShipmentGroupService {
     );
 
     return ShipmentGroup.fromResponse(response);
+  }
+
+  /// Add a stop to an existing group order
+  Future<GroupStop> addStop(
+    String groupId, {
+    required String address,
+    required double latitude,
+    required double longitude,
+    String? notes,
+    required int sequence,
+    // Stop-specific cargo fields
+    String? cargoCategoryId,
+    String? sizeOptionId,
+    String? cargoDescription,
+    int? itemCount,
+    bool? isFragile,
+    double? weightKg,
+    String? dropoffAddress,
+    double? dropoffLatitude,
+    double? dropoffLongitude,
+    String? paymentMethod,
+    String? farePaidBy,
+    String? recipientName,
+    String? recipientPhone,
+    List<String>? photos,
+  }) async {
+    final body = <String, dynamic>{
+      'address': address,
+      'lat': latitude,
+      'lng': longitude,
+      'sequence': sequence,
+      if (notes?.trim().isNotEmpty == true) 'notes': notes!.trim(),
+      if (cargoCategoryId?.trim().isNotEmpty == true)
+        'cargoCategoryId': cargoCategoryId!.trim(),
+      if (sizeOptionId?.trim().isNotEmpty == true)
+        'sizeOptionId': sizeOptionId!.trim(),
+      if (cargoDescription?.trim().isNotEmpty == true)
+        'cargoDescription': cargoDescription!.trim(),
+      if (itemCount != null) 'itemCount': itemCount,
+      if (isFragile != null) 'isFragile': isFragile,
+      if (weightKg != null) 'weightKg': weightKg,
+      if (dropoffAddress?.trim().isNotEmpty == true)
+        'dropoffAddress': dropoffAddress!.trim(),
+      if (dropoffLatitude != null) 'dropoffLat': dropoffLatitude,
+      if (dropoffLongitude != null) 'dropoffLng': dropoffLongitude,
+      if (paymentMethod?.trim().isNotEmpty == true)
+        'paymentMethod': paymentMethod!.trim(),
+      if (farePaidBy?.trim().isNotEmpty == true)
+        'farePaidBy': farePaidBy!.trim(),
+      if (recipientName?.trim().isNotEmpty == true)
+        'recipientName': recipientName!.trim(),
+      if (recipientPhone?.trim().isNotEmpty == true)
+        'recipientPhone': recipientPhone!.trim(),
+      if (photos != null && photos.isNotEmpty) 'photos': photos,
+    };
+
+    final response = await _request(
+      method: 'POST',
+      endpoint: '/shipment-groups/$groupId/stops',
+      body: body,
+    );
+
+    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
+  }
+
+  /// Update a stop in an existing group order
+  Future<GroupStop> updateStop(
+    String groupId,
+    String stopId, {
+    String? address,
+    double? latitude,
+    double? longitude,
+    String? notes,
+    // Stop-specific cargo fields
+    String? cargoCategoryId,
+    String? sizeOptionId,
+    String? cargoDescription,
+    int? itemCount,
+    bool? isFragile,
+    double? weightKg,
+    String? dropoffAddress,
+    double? dropoffLatitude,
+    double? dropoffLongitude,
+    String? paymentMethod,
+    String? farePaidBy,
+    String? recipientName,
+    String? recipientPhone,
+    List<String>? photos,
+  }) async {
+    final body = <String, dynamic>{};
+    if (address != null && address.trim().isNotEmpty) {
+      body['address'] = address.trim();
+    }
+    if (latitude != null) {
+      body['lat'] = latitude;
+    }
+    if (longitude != null) {
+      body['lng'] = longitude;
+    }
+    if (notes != null && notes.trim().isNotEmpty) {
+      body['notes'] = notes.trim();
+    }
+    if (cargoCategoryId != null && cargoCategoryId.trim().isNotEmpty) {
+      body['cargoCategoryId'] = cargoCategoryId.trim();
+    }
+    if (sizeOptionId != null && sizeOptionId.trim().isNotEmpty) {
+      body['sizeOptionId'] = sizeOptionId.trim();
+    }
+    if (cargoDescription != null && cargoDescription.trim().isNotEmpty) {
+      body['cargoDescription'] = cargoDescription.trim();
+    }
+    if (itemCount != null) {
+      body['itemCount'] = itemCount;
+    }
+    if (isFragile != null) {
+      body['isFragile'] = isFragile;
+    }
+    if (weightKg != null) {
+      body['weightKg'] = weightKg;
+    }
+    if (dropoffAddress != null && dropoffAddress.trim().isNotEmpty) {
+      body['dropoffAddress'] = dropoffAddress.trim();
+    }
+    if (dropoffLatitude != null) {
+      body['dropoffLat'] = dropoffLatitude;
+    }
+    if (dropoffLongitude != null) {
+      body['dropoffLng'] = dropoffLongitude;
+    }
+    if (paymentMethod != null && paymentMethod.trim().isNotEmpty) {
+      body['paymentMethod'] = paymentMethod.trim();
+    }
+    if (farePaidBy != null && farePaidBy.trim().isNotEmpty) {
+      body['farePaidBy'] = farePaidBy.trim();
+    }
+    if (recipientName != null && recipientName.trim().isNotEmpty) {
+      body['recipientName'] = recipientName.trim();
+    }
+    if (recipientPhone != null && recipientPhone.trim().isNotEmpty) {
+      body['recipientPhone'] = recipientPhone.trim();
+    }
+    if (photos != null && photos.isNotEmpty) {
+      body['photos'] = photos;
+    }
+
+    final response = await _request(
+      method: 'PUT',
+      endpoint: '/shipment-groups/$groupId/stops/$stopId',
+      body: body,
+    );
+
+    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
+  }
+
+  /// Remove a stop from an existing group order
+  Future<void> removeStop(String groupId, String stopId) async {
+    await _request(
+      method: 'DELETE',
+      endpoint: '/shipment-groups/$groupId/stops/$stopId',
+    );
+  }
+
+  /// Reorder stops in an existing group order
+  /// Persists the new sequence via PUT /shipment-groups/:id/order
+  Future<void> reorderStops(
+    String groupId,
+    List<String> stopIds,
+  ) async {
+    final body = {'stopIds': stopIds};
+    await _request(
+      method: 'PUT',
+      endpoint: '/shipment-groups/$groupId/order',
+      body: body,
+    );
+  }
+
+  /// Upload a photo for a stop
+  /// PUT /shipment-groups/:id/stops/:stopId/photos
+  Future<GroupStop> uploadStopPhoto(
+    String groupId,
+    String stopId,
+    String photoUrl,
+  ) async {
+    final body = {'photoUrl': photoUrl};
+    final response = await _request(
+      method: 'PUT',
+      endpoint: '/shipment-groups/$groupId/stops/$stopId/photos',
+      body: body,
+    );
+    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
+  }
+
+  /// Delete a photo from a stop
+  /// DELETE /shipment-groups/:id/stops/:stopId/photos?photoUrl=...
+  Future<GroupStop> deleteStopPhoto(
+    String groupId,
+    String stopId,
+    String photoUrl,
+  ) async {
+    final query = {'photoUrl': photoUrl};
+    final response = await _request(
+      method: 'DELETE',
+      endpoint: '/shipment-groups/$groupId/stops/$stopId/photos',
+      query: query,
+    );
+    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
   }
 
   /// Get all group orders for the current user (paginated)
@@ -168,6 +364,5 @@ class ShipmentGroupException implements Exception {
   final int? statusCode;
 
   @override
-  String toString() => 'ShipmentGroupException: $message'
-      '${statusCode != null ? ' (status: $statusCode)' : ''}';
+  String toString() => message;
 }

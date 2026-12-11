@@ -74,6 +74,21 @@ class GroupStop {
     this.estimatedArrival,
     this.actualArrival,
     this.deliveryCode,
+    // Stop-specific cargo fields
+    this.cargoCategoryId,
+    this.sizeOptionId,
+    this.cargoDescription,
+    this.itemCount,
+    this.isFragile,
+    this.weightKg,
+    this.dropoffAddress,
+    this.dropoffLatitude,
+    this.dropoffLongitude,
+    this.paymentMethod,
+    this.farePaidBy,
+    this.recipientName,
+    this.recipientPhone,
+    this.photos = const [],
   });
 
   final String id;
@@ -88,6 +103,21 @@ class GroupStop {
   final DateTime? estimatedArrival;
   final DateTime? actualArrival;
   final String? deliveryCode;
+  // Stop-specific cargo fields
+  final String? cargoCategoryId;
+  final String? sizeOptionId;
+  final String? cargoDescription;
+  final int? itemCount;
+  final bool? isFragile;
+  final double? weightKg;
+  final String? dropoffAddress;
+  final double? dropoffLatitude;
+  final double? dropoffLongitude;
+  final String? paymentMethod;
+  final String? farePaidBy;
+  final String? recipientName;
+  final String? recipientPhone;
+  final List<String> photos;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -96,6 +126,28 @@ class GroupStop {
     'lng': longitude,
     if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
     if (sequence != null) 'sequence': sequence,
+    if (cargoCategoryId != null && cargoCategoryId!.trim().isNotEmpty)
+      'cargoCategoryId': cargoCategoryId!.trim(),
+    if (sizeOptionId != null && sizeOptionId!.trim().isNotEmpty)
+      'sizeOptionId': sizeOptionId!.trim(),
+    if (cargoDescription != null && cargoDescription!.trim().isNotEmpty)
+      'cargoDescription': cargoDescription!.trim(),
+    if (itemCount != null) 'itemCount': itemCount,
+    if (isFragile != null) 'isFragile': isFragile,
+    if (weightKg != null) 'weightKg': weightKg,
+    if (dropoffAddress != null && dropoffAddress!.trim().isNotEmpty)
+      'dropoffAddress': dropoffAddress!.trim(),
+    if (dropoffLatitude != null) 'dropoffLat': dropoffLatitude,
+    if (dropoffLongitude != null) 'dropoffLng': dropoffLongitude,
+    if (paymentMethod != null && paymentMethod!.trim().isNotEmpty)
+      'paymentMethod': paymentMethod!.trim(),
+    if (farePaidBy != null && farePaidBy!.trim().isNotEmpty)
+      'farePaidBy': farePaidBy!.trim(),
+    if (recipientName != null && recipientName!.trim().isNotEmpty)
+      'recipientName': recipientName!.trim(),
+    if (recipientPhone != null && recipientPhone!.trim().isNotEmpty)
+      'recipientPhone': recipientPhone!.trim(),
+    if (photos.isNotEmpty) 'photos': photos,
   };
 
   factory GroupStop.fromJson(Map<String, dynamic> json) => GroupStop(
@@ -112,6 +164,20 @@ class GroupStop {
         DateTime.tryParse(json['estimatedArrival']?.toString() ?? ''),
     actualArrival: DateTime.tryParse(json['actualArrival']?.toString() ?? ''),
     deliveryCode: json['deliveryCode']?.toString(),
+    cargoCategoryId: json['cargoCategoryId']?.toString(),
+    sizeOptionId: json['sizeOptionId']?.toString(),
+    cargoDescription: json['cargoDescription']?.toString(),
+    itemCount: (json['itemCount'] as num?)?.toInt(),
+    isFragile: json['isFragile'] as bool?,
+    weightKg: (json['weightKg'] as num?)?.toDouble(),
+    dropoffAddress: json['dropoffAddress']?.toString(),
+    dropoffLatitude: (json['dropoffLat'] as num?)?.toDouble(),
+    dropoffLongitude: (json['dropoffLng'] as num?)?.toDouble(),
+    paymentMethod: json['paymentMethod']?.toString(),
+    farePaidBy: json['farePaidBy']?.toString(),
+    recipientName: json['recipientName']?.toString(),
+    recipientPhone: json['recipientPhone']?.toString(),
+    photos: (json['photos'] as List?)?.map((e) => e.toString()).toList() ?? [],
   );
 
   GroupStop copyWith({
@@ -127,6 +193,20 @@ class GroupStop {
     DateTime? estimatedArrival,
     DateTime? actualArrival,
     String? deliveryCode,
+    String? cargoCategoryId,
+    String? sizeOptionId,
+    String? cargoDescription,
+    int? itemCount,
+    bool? isFragile,
+    double? weightKg,
+    String? dropoffAddress,
+    double? dropoffLatitude,
+    double? dropoffLongitude,
+    String? paymentMethod,
+    String? farePaidBy,
+    String? recipientName,
+    String? recipientPhone,
+    List<String>? photos,
   }) {
     return GroupStop(
       id: id ?? this.id,
@@ -141,6 +221,20 @@ class GroupStop {
       estimatedArrival: estimatedArrival ?? this.estimatedArrival,
       actualArrival: actualArrival ?? this.actualArrival,
       deliveryCode: deliveryCode ?? this.deliveryCode,
+      cargoCategoryId: cargoCategoryId ?? this.cargoCategoryId,
+      sizeOptionId: sizeOptionId ?? this.sizeOptionId,
+      cargoDescription: cargoDescription ?? this.cargoDescription,
+      itemCount: itemCount ?? this.itemCount,
+      isFragile: isFragile ?? this.isFragile,
+      weightKg: weightKg ?? this.weightKg,
+      dropoffAddress: dropoffAddress ?? this.dropoffAddress,
+      dropoffLatitude: dropoffLatitude ?? this.dropoffLatitude,
+      dropoffLongitude: dropoffLongitude ?? this.dropoffLongitude,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      farePaidBy: farePaidBy ?? this.farePaidBy,
+      recipientName: recipientName ?? this.recipientName,
+      recipientPhone: recipientPhone ?? this.recipientPhone,
+      photos: photos ?? this.photos,
     );
   }
 }
