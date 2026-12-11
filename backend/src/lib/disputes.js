@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { AppError } from '../errors.js';
 import { imageUrl } from './storage.js';
+import { notifyUser } from './notifications.js';
 
 export const REASONS = {
   customer: ['damaged_items', 'missing_items', 'late_delivery', 'driver_behavior', 'payment_issue', 'other'],
@@ -144,4 +145,21 @@ export async function disputeDetails(row, viewerId, baseUrl) {
 
 export function closedDispute(status) {
   return new AppError(409, 'DISPUTE_CLOSED', `The dispute is ${status}`, { status });
+}
+
+export async function remindDisputes(client) {
+  const { rows } = await client.query(
+    `SELECT d.id, d.trip_id, d.shipment_id, d.opened_by, t.driver_id, s.customer_id
+     FROM disputes d JOIN trips t ON t.id = d.trip_id JOIN shipments s ON s.id = d.shipment_id
+     WHERE d.status = 'awaiting_response' AND d.respondent_statement IS NULL
+       AND d.response_due_at > now() AND d.response_due_at <= now() + interval '6 hours'
+       AND NOT EXISTS (SELECT 1 FROM notifications n
+                       WHERE n.type = 'dispute_reminder' AND n.data->>'disputeId' = d.id::text)
+     FOR UPDATE OF d`,
+  );
+  for (const row of rows) {
+    const respondent = String(row.opened_by) === String(row.customer_id) ? row.driver_id : row.customer_id;
+    await notifyUser(client, respondent, 'dispute_reminder', { shipmentId: row.shipment_id },
+      { disputeId: row.id, tripId: row.trip_id });
+  }
 }

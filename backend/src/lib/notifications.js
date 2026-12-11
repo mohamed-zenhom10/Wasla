@@ -65,6 +65,10 @@ const TEXTS = {
     ar: (p) => ['رد على الشكوى', `الطرف التاني رد على الشكوى بتاعة الشحنة رقم ${p.shipmentId}.`],
     en: (p) => ['Dispute answered', `The other side answered the dispute on shipment #${p.shipmentId}.`],
   },
+  dispute_reminder: {
+    ar: (p) => ['افتكر ترد على الشكوى', `فاضل أقل من 6 ساعات ترد على شكوى الشحنة رقم ${p.shipmentId}. بعدها وصلة هتقرر من غير ردك.`],
+    en: (p) => ['Answer the dispute', `Less than 6 hours left to answer the dispute on shipment #${p.shipmentId}. After that Wasla decides without your answer.`],
+  },
   dispute_update: {
     ar: (p) => ['رسالة في الشكوى', `رسالة من وصلة في شكوى الشحنة رقم ${p.shipmentId}: ${p.note}`],
     en: (p) => ['Dispute message', `Wasla wrote on the dispute of shipment #${p.shipmentId}: ${p.note}`],

@@ -1,6 +1,7 @@
 import { withTransaction } from './db.js';
 import { closeOldOffers, cancelUnmatched } from './lib/dispatch.js';
 import { createPayouts } from './lib/payouts.js';
+import { remindDisputes } from './lib/disputes.js';
 
 const EVERY_MS = 30000;
 
@@ -24,7 +25,7 @@ async function createWeeklyPayouts(client) {
   await createPayouts(client);
 }
 
-const JOBS = [closeSilentDrivers, cancelUnmatched, closeOffers, createWeeklyPayouts];
+const JOBS = [closeSilentDrivers, cancelUnmatched, closeOffers, createWeeklyPayouts, remindDisputes];
 
 async function runJobs() {
   for (const job of JOBS) {

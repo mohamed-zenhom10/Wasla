@@ -1170,6 +1170,7 @@ Every logged in user has a list of notifications (a driver accepted, the shipmen
 | `shipment_cancelled_by_admin` | customer | the admin cancelled the shipment (on the customer, or after loading) |
 | `dispute_opened` | customer or driver | the other side opened a dispute on their trip (`data.disputeId`) |
 | `dispute_response` | customer or driver | the other side answered their dispute (`data.disputeId`) |
+| `dispute_reminder` | customer or driver | 6 hours left to answer a dispute (`data.disputeId`) |
 | `dispute_update` | customer and driver | Wasla asked for photos or wrote to both sides (`data.disputeId`, the note is in the body) |
 | `dispute_resolved` | customer and driver | Wasla decided the dispute (`data.disputeId`) |
 | `delivery_code_locked` | customer | the driver entered a wrong code too many times, support will send a new code (`data.ticketId`) |
@@ -1382,7 +1383,7 @@ A dispute is a complaint about a trip that needs a decision, maybe with money ba
 }
 ```
 
-- `status`: `awaiting_response` (the other side has until `responseDueAt` to answer), `under_review` (Wasla is deciding), `resolved` or `rejected`.
+- `status`: `awaiting_response` (the other side has until `responseDueAt` to answer, `disputeResponseHours` after opening, and gets a reminder 6 hours before), `under_review` (Wasla is deciding), `resolved` or `rejected`. After `responseDueAt` Wasla can decide without the answer.
 - `response`: `{ "statement": "...", "at": "..." }` once the other side answers.
 - `resolution`: `release_to_driver` (no refund), `refund_customer` (full refund), `split` (part refund), `no_financial_action` or `rejected`. `customerAmount` goes back to the customer wallet.
 
