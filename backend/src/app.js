@@ -18,6 +18,7 @@ import { notificationsRouter, devicesRouter } from './routes/notifications.js';
 import ticketsRouter from './routes/tickets.js';
 import disputesRouter from './routes/disputes.js';
 import trackRouter from './routes/track.js';
+import trackPageRouter from './routes/trackPage.js';
 
 const app = express();
 
@@ -45,6 +46,7 @@ app.use('/api/shipments', shipmentsRouter);
 app.use('/api/shipment-groups', shipmentGroupsRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/track', trackRouter);
+app.use('/t', trackPageRouter);
 
 app.use((req, res, next) => {
   next(new AppError(404, 'NOT_FOUND', 'Route not found'));

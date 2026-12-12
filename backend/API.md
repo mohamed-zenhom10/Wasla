@@ -797,6 +797,10 @@ What the link shows. The page at `/t/:token` uses it.
 - In a grouped order, while the truck is stopped at another drop-off, `atAnotherStop` is `true` and `location` is `null`.
 - A wrong, stopped or old link returns `404` `NOT_FOUND`.
 
+### GET /t/:token (the page)
+
+A small web page for the recipient, no app needed. It shows the status, the driver first name, the truck and a map (OpenStreetMap) when the truck location is there, and asks `GET /track/:token` again every 15 seconds. Arabic, or English when the phone is in English.
+
 ### PATCH /shipments/:id
 
 Same fields, only what changes. Only a `draft`, and not after a price is accepted. A change makes the old prices useless, ask for new ones.

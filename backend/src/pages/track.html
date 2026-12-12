@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>وصلة</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; background: #f4f5f7; color: #1d2433; }
+  header { background: #0f5132; color: #fff; padding: 14px 18px; font-size: 20px; font-weight: 700; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); margin-bottom: 14px; }
+  .status { font-size: 22px; font-weight: 700; margin: 0 0 6px; }
+  .hint { color: #5b6475; margin: 0; line-height: 1.6; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #eef0f3; }
+  .row:first-child { border-top: 0; }
+  .label { color: #5b6475; }
+  #map { height: 320px; border-radius: 14px; overflow: hidden; display: none; margin-bottom: 14px; }
+  .muted { color: #8a93a3; font-size: 13px; text-align: center; }
+  .warn { color: #9a6700; }
+</style>
+</head>
+<body>
+<header id="brand">وصلة</header>
+<main>
+  <div class="card">
+    <p class="status" id="status">...</p>
+    <p class="hint" id="hint"></p>
+  </div>
+  <div id="map"></div>
+  <div class="card" id="details" hidden>
+    <div class="row"><span class="label" id="driverLabel"></span><span id="driver"></span></div>
+    <div class="row"><span class="label" id="vehicleLabel"></span><span id="vehicle"></span></div>
+    <div class="row" id="distanceRow" hidden><span class="label" id="distanceLabel"></span><span id="distance"></span></div>
+  </div>
+  <p class="muted" id="updated"></p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  const en = (navigator.language || '').toLowerCase().startsWith('en');
+  const TEXT = en ? {
+    brand: 'Wasla',
+    waiting_driver: ['Finding a driver', 'We are finding a driver for this shipment.'],
+    preparing: ['Getting ready', 'The driver is on the way to pick up the shipment.'],
+    on_the_way: ['On the way to you', 'The shipment is loaded and on the way.'],
+    arrived: ['The driver arrived', 'The driver is at the drop-off now. Give him the delivery code.'],
+    delivered: ['Delivered', 'The shipment was delivered.'],
+    cancelled: ['Cancelled', 'This shipment was cancelled.'],
+    invalid: ['Link not working', 'This link is not valid or it ended. Ask the sender for a new one.'],
+    offline: ['No connection', 'Check your internet, we will try again.'],
+    anotherStop: 'The driver is delivering another stop first.',
+    lost: 'No signal from the truck right now, this is its last place.',
+    driver: 'Driver', vehicle: 'Truck', distance: 'Distance', updated: 'Updated', km: 'km', m: 'm',
+  } : {
+    brand: 'وصلة',
+    waiting_driver: ['بندوّر على سواق', 'لسه بندوّر على سواق للشحنة دي.'],
+    preparing: ['بنجهّز', 'السواق رايح يحمّل الشحنة.'],
+    on_the_way: ['في الطريق ليك', 'الشحنة اتحمّلت وفي الطريق.'],
+    arrived: ['السواق وصل', 'السواق عندك دلوقتي. اديله كود التسليم.'],
+    delivered: ['اتسلّمت', 'الشحنة اتسلّمت.'],
+    cancelled: ['اتلغت', 'الشحنة دي اتلغت.'],
+    invalid: ['اللينك مش شغال', 'اللينك ده غلط أو خلص. اطلب واحد جديد من اللي باعت الشحنة.'],
+    offline: ['مفيش اتصال', 'اتأكد من النت، وهنحاول تاني.'],
+    anotherStop: 'السواق بيسلّم توصيلة تانية الأول.',
+    lost: 'مفيش إشارة من العربية دلوقتي، ده آخر مكان ليها.',
+    driver: 'السواق', vehicle: 'العربية', distance: 'المسافة', updated: 'آخر تحديث', km: 'كم', m: 'متر',
+  };
+  if (en) {
+    document.documentElement.lang = 'en';
+    document.documentElement.dir = 'ltr';
+  }
+  document.title = TEXT.brand;
+  document.getElementById('brand').textContent = TEXT.brand;
+  document.getElementById('driverLabel').textContent = TEXT.driver;
+  document.getElementById('vehicleLabel').textContent = TEXT.vehicle;
+  document.getElementById('distanceLabel').textContent = TEXT.distance;
+
+  const token = location.pathname.split('/').filter(Boolean).pop() || '';
+  const show = (id, text) => { document.getElementById(id).textContent = text; };
+  let map = null;
+  let marker = null;
+  let timer = null;
+
+  function setStatus(key, extra) {
+    show('status', TEXT[key][0]);
+    show('hint', extra || TEXT[key][1]);
+  }
+
+  function drawMap(place) {
+    const box = document.getElementById('map');
+    if (!place || !window.L) {
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = 'block';
+    const point = [place.lat, place.lng];
+    if (!map) {
+      map = L.map(box).setView(point, 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap',
+      }).addTo(map);
+      marker = L.marker(point).addTo(map);
+    } else {
+      marker.setLatLng(point);
+      map.panTo(point);
+    }
+  }
+
+  async function load() {
+    let res;
+    try {
+      res = await fetch(`/api/track/${encodeURIComponent(token)}`, { cache: 'no-store' });
+    } catch (err) {
+      setStatus('offline');
+      return;
+    }
+    if (res.status === 404) {
+      setStatus('invalid');
+      drawMap(null);
+      document.getElementById('details').hidden = true;
+      clearInterval(timer);
+      return;
+    }
+    if (!res.ok) {
+      setStatus('offline');
+      return;
+    }
+    const { tracking: t } = await res.json();
+    let hint = null;
+    if (t.atAnotherStop) {
+      hint = TEXT.anotherStop;
+    } else if (t.signal === 'lost') {
+      hint = TEXT.lost;
+    }
+    setStatus(t.status, hint);
+    document.getElementById('hint').className = t.signal === 'lost' ? 'hint warn' : 'hint';
+    const details = document.getElementById('details');
+    details.hidden = !t.driver;
+    if (t.driver) {
+      show('driver', t.driver.firstName);
+      show('vehicle', `${en ? t.vehicle.typeEn : t.vehicle.typeAr}${t.vehicle.color ? ` - ${t.vehicle.color}` : ''}`);
+    }
+    const distanceRow = document.getElementById('distanceRow');
+    distanceRow.hidden = typeof t.distanceM !== 'number';
+    if (typeof t.distanceM === 'number') {
+      show('distance', t.distanceM >= 1000 ? `${(t.distanceM / 1000).toFixed(1)} ${TEXT.km}` : `${t.distanceM} ${TEXT.m}`);
+    }
+    drawMap(t.location);
+    show('updated', `${TEXT.updated}: ${new Date(t.updatedAt).toLocaleTimeString(en ? 'en-GB' : 'ar-EG')}`);
+    if (['delivered', 'cancelled'].includes(t.status)) {
+      clearInterval(timer);
+    }
+  }
+
+  load();
+  timer = setInterval(load, 15000);
+</script>
+</body>
+</html>
