@@ -17,6 +17,7 @@ import { makeOffers } from '../lib/dispatch.js';
 import { readReview, submitReview } from '../lib/reviews.js';
 import { notifyTrip } from '../lib/notifications.js';
 import { addChatRoutes } from '../lib/chat.js';
+import { createLink, revokeLinks } from '../lib/shareLinks.js';
 
 const router = Router();
 const PAGE_SIZE = 20;
@@ -305,6 +306,29 @@ async function ownSingle(req) {
 }
 
 addChatRoutes(router, '/:id', 'shipment', ownSingle, (req) => actorOf(req), baseUrl);
+
+async function ownShipment(req) {
+  const id = cleanId(req.params.id);
+  const { rows: [row] } = await query('SELECT 1 FROM shipments WHERE id = $1 AND customer_id = $2', [id, req.user.id]);
+  if (!row) {
+    throw new AppError(404, 'NOT_FOUND', 'Shipment not found');
+  }
+  return id;
+}
+
+router.post('/:id/share-link', async (req, res) => {
+  const id = await ownShipment(req);
+  const link = await withTransaction(actorOf(req), (client) => createLink(client, id, req.user.id));
+  res.status(201).json({
+    shareLink: { url: `${baseUrl(req)}/t/${link.token}`, expiresAt: link.expiresAt },
+  });
+});
+
+router.delete('/:id/share-link', async (req, res) => {
+  const id = await ownShipment(req);
+  const revoked = await withTransaction(actorOf(req), (client) => revokeLinks(client, id));
+  res.json({ revoked });
+});
 
 router.post('/:id/cancel', async (req, res) => {
   const id = cleanId(req.params.id);

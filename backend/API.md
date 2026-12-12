@@ -759,6 +759,44 @@ For the trip screen. Call it every 10 seconds after a driver accepts. It is smal
 
 Errors: `NOT_FOUND`
 
+### POST /shipments/:id/share-link
+
+A tracking link for the recipient, after a driver accepts. The customer sends it to the recipient (WhatsApp, SMS). For a grouped order, make one for each drop-off with its own id (a drop-off is a shipment).
+
+```json
+{ "shareLink": { "url": "https://.../t/Xy3...", "expiresAt": "..." } }
+```
+
+- The `url` is shown **only now**, the server keeps only a fingerprint of it. A new link stops the old one.
+- It works for 7 days, until the customer stops it, and shows only the status after the delivery.
+- `GET /shipments/:id` has `shareLink`: `{ "active": true, "expiresAt": "..." }` (not the url).
+
+Errors: `NO_DRIVER_YET` (no driver yet, or the trip ended), `NOT_FOUND`
+
+### DELETE /shipments/:id/share-link
+
+Stops the link. Returns `{ "revoked": 1 }`.
+
+### GET /track/:token (no login)
+
+What the link shows. The page at `/t/:token` uses it.
+
+```json
+{
+  "tracking": {
+    "status": "on_the_way", "driver": { "firstName": "Ahmed" },
+    "vehicle": { "typeAr": "ربع نقل", "typeEn": "Quarter truck", "color": "White" },
+    "signal": "live", "location": { "lat": 30.03, "lng": 31.22, "recordedAt": "..." }, "distanceM": 4120,
+    "atAnotherStop": false, "updatedAt": "..."
+  }
+}
+```
+
+- `status`: `waiting_driver`, `preparing` (the driver is going to the pickup or loading), `on_the_way`, `arrived`, `delivered`, `cancelled`.
+- No phones and no addresses. The truck location is there only after loading (`on_the_way`, `arrived`), so the sender address does not show. `distanceM` is a straight line to the drop-off.
+- In a grouped order, while the truck is stopped at another drop-off, `atAnotherStop` is `true` and `location` is `null`.
+- A wrong, stopped or old link returns `404` `NOT_FOUND`.
+
 ### PATCH /shipments/:id
 
 Same fields, only what changes. Only a `draft`, and not after a price is accepted. A change makes the old prices useless, ask for new ones.

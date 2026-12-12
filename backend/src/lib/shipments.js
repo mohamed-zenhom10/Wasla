@@ -8,6 +8,7 @@ import { minOrderError } from './coupons.js';
 import { reviewInfo } from './reviews.js';
 import { chatSummary } from './chat.js';
 import { lastTripOf, disputeState } from './disputes.js';
+import { linkState } from './shareLinks.js';
 import {
   invalid, cleanRef, cleanText, cleanOptionalText, cleanInteger, cleanBoolean, cleanChoice, cleanMeasure,
   cleanCoordinate, cleanPhone,
@@ -468,6 +469,7 @@ export async function loadShipment(id, baseUrl, recommendedId) {
     ...review,
     chat,
     dispute: await disputeState(lastTrip, row.customer_id),
+    shareLink: await linkState(id),
     quotes: quotes.rows.filter((q) => q.status === 'offered').map((q) => toQuote(q, recommended)),
     timeline: history.rows.map((h) => ({
       from: h.from_status, to: h.to_status, by: h.change_source, reason: h.reason, at: h.created_at,
