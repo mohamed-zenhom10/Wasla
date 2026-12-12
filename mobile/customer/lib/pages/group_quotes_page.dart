@@ -39,7 +39,11 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
       _error = null;
     });
     try {
-      final quotes = await _service.getQuotes(widget.groupId);
+      // Use 'now' as default pickupType per API contract
+      final quotes = await _service.getQuotes(
+        groupId: widget.groupId,
+        pickupType: 'now',
+      );
       if (!mounted) return;
       GroupQuote? acceptedQuote;
       for (final q in quotes) {
@@ -94,7 +98,11 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
 
     setState(() => _isLoading = true);
     try {
-      final group = await _service.acceptQuote(widget.groupId, quote.id);
+      // Accept quote by vehicleTypeId, not quote.id per API contract
+      final group = await _service.acceptQuote(
+        groupId: widget.groupId,
+        vehicleTypeId: quote.vehicleTypeId,
+      );
       if (!mounted) return;
       widget.onQuoteAccepted?.call(quote);
       Navigator.of(context).pop(group);
@@ -365,11 +373,6 @@ class _QuoteCard extends StatelessWidget {
                         quote.vehicleTypeNameEn ?? quote.vehicleTypeId,
                         style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600),
                       ),
-                      if (quote.helpersCount > 0)
-                        Text(
-                          '${quote.helpersCount} helper${quote.helpersCount > 1 ? 's' : ''} included',
-                          style: AppTypography.bodySm.copyWith(color: AppColors.gray),
-                        ),
                     ],
                   ),
                 ),

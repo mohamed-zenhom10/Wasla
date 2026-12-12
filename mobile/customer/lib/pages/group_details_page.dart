@@ -54,75 +54,126 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
   Future<void> _showCancellationDialog() async {
     if (_group == null) return;
 
-    final preview = await _service.previewCancellation(widget.groupId);
-    if (!mounted) return;
+    try {
+      final preview = await _service.previewCancellation(
+        groupId: widget.groupId,
+        reason: 'Customer cancelled via app',
+      );
+      if (!mounted) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel Group Order'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Are you sure you want to cancel this group order?'),
-            const SizedBox(height: 16),
-            if (preview.willBeCancelled) ...[
-              Text(
-                'Cancellation fee: ${preview.cancellationFee}',
-                style: AppTypography.bodyMd.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.accent,
-                ),
-              ),
-              if (preview.penaltyAmount != null && preview.penaltyAmount!.isNotEmpty)
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Cancel Group Order'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Are you sure you want to cancel this group order?'),
+              const SizedBox(height: 16),
+              if (preview.willBeCancelled) ...[
                 Text(
-                  'Penalty: ${preview.penaltyAmount}',
-                  style: AppTypography.bodySm.copyWith(color: Colors.red),
+                  'Cancellation fee: ${preview.cancellationFee}',
+                  style: AppTypography.bodyMd.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.accent,
+                  ),
                 ),
-              if (preview.cancellationReason != null)
+                if (preview.penaltyAmount != null && preview.penaltyAmount!.isNotEmpty)
+                  Text(
+                    'Penalty: ${preview.penaltyAmount}',
+                    style: AppTypography.bodySm.copyWith(color: Colors.red),
+                  ),
+                if (preview.cancellationReason != null)
+                  Text(
+                    'Reason: ${preview.cancellationReason}',
+                    style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                  ),
+              ] else ...[
                 Text(
-                  'Reason: ${preview.cancellationReason}',
-                  style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                  'No cancellation fee will be charged.',
+                  style: AppTypography.bodyMd.copyWith(color: AppColors.darkGreen),
                 ),
-            ] else ...[
-              Text(
-                'No cancellation fee will be charged.',
-                style: AppTypography.bodyMd.copyWith(color: AppColors.darkGreen),
-              ),
+              ],
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep Order'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+              child: const Text('Confirm Cancellation', style: TextStyle(color: Colors.white)),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep Order'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Confirm Cancellation', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
+      );
 
-    if (confirmed != true) return;
+      if (confirmed != true) return;
 
-    setState(() => _isLoading = true);
-    try {
-      final result = await _service.cancelGroup(widget.groupId);
-      if (!mounted) return;
-      if (result.success) {
-        _loadGroup();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message), backgroundColor: AppColors.darkGreen),
+      setState(() => _isLoading = true);
+      try {
+        final result = await _service.cancelGroup(
+          groupId: widget.groupId,
+          reason: 'Customer cancelled via app',
+          acceptFee: true,
         );
-      } else {
+        if (!mounted) return;
+        if (result.success) {
+          _loadGroup();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(result.message), backgroundColor: AppColors.darkGreen),
+          );
+        } else {
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(result.message), backgroundColor: Colors.red),
+          );
+        }
+      } on ShipmentGroupException catch (e) {
+        if (!mounted) return;
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message), backgroundColor: Colors.red),
-        );
+        if (e.code == 'CANCEL_FEE') {
+          // Retry with explicit user confirmation for cancellation fee
+          final acceptFeeRetry = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Cancellation Fee Required'),
+              content: Text(e.message),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('No, Keep Order'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                  child: const Text('Accept Fee & Cancel', style: TextStyle(color: Colors.white)),
+                ),
+              ],
+            ),
+          );
+          if (acceptFeeRetry == true) {
+            setState(() => _isLoading = true);
+            final retryResult = await _service.cancelGroup(
+              groupId: widget.groupId,
+              reason: 'Customer cancelled via app (fee accepted)',
+              acceptFee: true,
+            );
+            if (!mounted) return;
+            if (retryResult.success) {
+              _loadGroup();
+            } else {
+              setState(() => _isLoading = false);
+            }
+          }
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+          );
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -216,22 +267,21 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   label: isArabic ? 'الحالة' : 'Status',
                   value: _statusLabel(_group!.status),
                 ),
-                if (_group!.createdAt != null)
-                  _InfoRow(
-                    label: isArabic ? 'تاريخ الإنشاء' : 'Created',
-                    value: _formatDate(_group!.createdAt!),
-                  ),
-                if (_group!.totalAmount != null)
+                _InfoRow(
+                  label: isArabic ? 'تاريخ الإنشاء' : 'Created',
+                  value: _formatDate(_group!.createdAt),
+                ),
+                if (_group!.acceptedPrice != null)
                   _InfoRow(
                     label: isArabic ? 'المبلغ الإجمالي' : 'Total Amount',
-                    value: _group!.totalAmount!,
+                    value: _group!.acceptedPrice!.customerAmount,
                     valueStyle: AppTypography.bodyMd.copyWith(
                       fontWeight: FontWeight.bold,
                       color: AppColors.darkGreen,
                     ),
                   ),
                 if (_group!.groupDiscountAmount != null &&
-                    double.tryParse(_group!.groupDiscountAmount!)! > 0)
+                    (double.tryParse(_group!.groupDiscountAmount!) ?? 0) > 0)
                   _InfoRow(
                     label: isArabic ? 'خصم المجموعة' : 'Group Discount',
                     value: _group!.groupDiscountAmount!,
@@ -254,22 +304,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                       label: isArabic ? 'ملاحظات' : 'Notes',
                       value: _group!.pickup!.notes!,
                     ),
-                  if (_group!.pickup!.recipientName != null)
-                    _InfoRow(
-                      label: isArabic ? 'اسم المستلم' : 'Recipient Name',
-                      value: _group!.pickup!.recipientName!,
-                    ),
-                  if (_group!.pickup!.recipientPhone != null)
-                    _InfoRow(
-                      label: isArabic ? 'هاتف المستلم' : 'Recipient Phone',
-                      value: _group!.pickup!.recipientPhone!,
-                    ),
-                  if (_group!.pickup!.pickupType == 'scheduled' &&
-                      _group!.pickup!.pickupAt != null)
-                    _InfoRow(
-                      label: isArabic ? 'موعد الاستلام' : 'Scheduled Pickup',
-                      value: _formatDateTime(_group!.pickup!.pickupAt!),
-                    ),
                 ],
               ),
             const SizedBox(height: 24),
@@ -282,31 +316,37 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 ],
               ),
             const SizedBox(height: 24),
-            if (_group!.acceptedQuote != null)
+            if (_group!.acceptedPrice != null)
               _InfoSection(
                 title: isArabic ? 'العرض المقبول' : 'Accepted Quote',
                 children: [
                   _InfoRow(
                     label: isArabic ? 'نوع المركبة' : 'Vehicle Type',
-                    value: _group!.acceptedQuote!.vehicleTypeNameEn ?? _group!.acceptedQuote!.vehicleTypeId,
+                    value: _group!.acceptedPrice!.vehicleTypeNameEn ?? _group!.acceptedPrice!.vehicleTypeId,
                   ),
                   _InfoRow(
                     label: isArabic ? 'المبلغ' : 'Amount',
-                    value: _group!.acceptedQuote!.customerAmount,
+                    value: _group!.acceptedPrice!.customerAmount,
                     valueStyle: AppTypography.bodyMd.copyWith(
                       fontWeight: FontWeight.bold,
                       color: AppColors.darkGreen,
                     ),
                   ),
-                  if (_group!.acceptedQuote!.helpersCount > 0)
+                  if (_group!.acceptedPrice!.helpersAmount.isNotEmpty &&
+                      _group!.acceptedPrice!.helpersAmount != '0')
                     _InfoRow(
-                      label: isArabic ? 'عدد المساعدين' : 'Helpers',
-                      value: '${_group!.acceptedQuote!.helpersCount}',
+                      label: isArabic ? 'رسوم المساعدين' : 'Helpers Fee',
+                      value: _group!.acceptedPrice!.helpersAmount,
                     ),
-                  if (_group!.acceptedQuote!.acceptedAt != null)
+                  if (_group!.acceptedPrice!.acceptedAt != null)
                     _InfoRow(
                       label: isArabic ? 'تاريخ القبول' : 'Accepted At',
-                      value: _formatDateTime(_group!.acceptedQuote!.acceptedAt!),
+                      value: _formatDateTime(_group!.acceptedPrice!.acceptedAt!),
+                    ),
+                  if (_group!.acceptedPrice!.expiresAt != null)
+                    _InfoRow(
+                      label: isArabic ? 'تاريخ انتهاء الصلاحية' : 'Expires At',
+                      value: _formatDateTime(_group!.acceptedPrice!.expiresAt!),
                     ),
                 ],
               ),
@@ -701,13 +741,11 @@ class _TimelineRow extends StatelessWidget {
                       entry.to,
                       style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600),
                     ),
-                    if (entry.from != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        '← ${entry.from}',
-                        style: AppTypography.bodySm.copyWith(color: AppColors.gray),
-                      ),
-                    ],
+                    const SizedBox(width: 8),
+                    Text(
+                      '← ${entry.from}',
+                      style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                    ),
                   ],
                 ),
                 if (entry.reason != null)
@@ -719,11 +757,10 @@ class _TimelineRow extends StatelessWidget {
                     'By: ${entry.by}',
                     style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
                   ),
-                if (entry.at != null)
-                  Text(
-                    _formatDateTime(entry.at!),
-                    style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
-                  ),
+                Text(
+                  _formatDateTime(entry.at),
+                  style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
+                ),
               ],
             ),
           ),

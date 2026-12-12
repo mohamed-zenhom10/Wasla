@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/models/shipment_group.dart';
@@ -23,10 +24,24 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
   bool _isLoading = true;
   String? _error;
 
+  Timer? _pollingTimer;
+
   @override
   void initState() {
     super.initState();
     _loadTracking();
+    _startPolling();
+  }
+
+  void _startPolling() {
+    _pollingTimer?.cancel();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) => _loadTracking());
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadTracking() async {
@@ -541,7 +556,7 @@ class _StopsProgressCard extends StatelessWidget {
           for (int i = 0; i < stops.length; i++)
             _StopProgressItem(
               stop: stops[i],
-              index: stops[i].sequence ?? (i + 1),
+              index: stops[i].order,
               isLast: i == stops.length - 1,
               isArabic: isArabic,
             ),
@@ -673,60 +688,6 @@ class _StopProgressItem extends StatelessWidget {
                         color: isCurrent ? AppColors.accent : AppColors.darkGreen,
                       ),
                     ),
-                    if (stop.estimatedArrival != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.schedule_outlined,
-                            size: 14,
-                            color: AppColors.gray,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${isArabic ? 'الوصول المتوقع' : 'Est. Arrival'}: ${_formatDateTime(stop.estimatedArrival!)}',
-                            style: AppTypography.bodySm.copyWith(color: AppColors.gray),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (stop.actualArrival != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.check_circle_outline,
-                            size: 14,
-                            color: AppColors.darkGreen,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${isArabic ? 'وصل في' : 'Arrived at'}: ${_formatDateTime(stop.actualArrival!)}',
-                            style: AppTypography.bodySm.copyWith(color: AppColors.darkGreen),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (stop.distanceFromDriverM != null && isCurrent) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.near_me_outlined,
-                            size: 14,
-                            color: AppColors.accent,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${isArabic ? 'يبعد' : 'Away'}: ${_formatDistance(stop.distanceFromDriverM!)}',
-                            style: AppTypography.bodySm.copyWith(
-                              color: AppColors.accent,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -737,14 +698,4 @@ class _StopProgressItem extends StatelessWidget {
     );
   }
 
-  String _formatDateTime(DateTime date) {
-    return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-  }
-
-  String _formatDistance(int meters) {
-    if (meters < 1000) {
-      return '$meters ${isArabic ? 'م' : 'm'}';
-    }
-    return '${(meters / 1000).toStringAsFixed(1)} ${isArabic ? 'كم' : 'km'}';
-  }
 }

@@ -76,25 +76,10 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   final _service = ShipmentGroupService();
   final _picker = ImagePicker();
 
-  // Location fields
+  // Location fields (for the stop/dropoff location)
   final _addressController = TextEditingController();
   final _notesController = TextEditingController();
   LatLng? _locationPoint;
-
-  // Cargo fields
-  final _cargoDescriptionController = TextEditingController();
-  final _itemCountController = TextEditingController();
-  final _weightKgController = TextEditingController();
-  final _recipientNameController = TextEditingController();
-  final _recipientPhoneController = TextEditingController();
-
-  String? _cargoCategoryId;
-  String? _sizeOptionId;
-  String _dropoffAddress = '';
-  LatLng? _dropoffPoint;
-  bool _isFragile = false;
-  String? _paymentMethod;
-  String? _farePaidBy;
 
   // Photos
   final List<CargoPhotoDraft> _pendingPhotos = [];
@@ -120,25 +105,11 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   void _populateFromStop(GroupStop stop) {
     _addressController.text = stop.address;
     _notesController.text = stop.notes ?? '';
+
     _locationPoint = LatLng(stop.latitude, stop.longitude);
 
-    _cargoCategoryId = stop.cargoCategoryId;
-    _sizeOptionId = stop.sizeOptionId;
-    _cargoDescriptionController.text = stop.cargoDescription ?? '';
-    _itemCountController.text = stop.itemCount?.toString() ?? '';
-    _isFragile = stop.isFragile ?? false;
-    _weightKgController.text = stop.weightKg?.toString() ?? '';
-    _dropoffAddress = stop.dropoffAddress ?? '';
-    if (stop.dropoffLatitude != null && stop.dropoffLongitude != null) {
-      _dropoffPoint = LatLng(stop.dropoffLatitude!, stop.dropoffLongitude!);
-    }
-    _paymentMethod = stop.paymentMethod;
-    _farePaidBy = stop.farePaidBy;
-    _recipientNameController.text = stop.recipientName ?? '';
-    _recipientPhoneController.text = stop.recipientPhone ?? '';
-
-    if (stop.photos.isNotEmpty) {
-      _existingPhotoUrls.addAll(stop.photos);
+    if (stop.photoUrls.isNotEmpty) {
+      _existingPhotoUrls.addAll(stop.photoUrls);
     }
   }
 
@@ -146,11 +117,6 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   void dispose() {
     _addressController.dispose();
     _notesController.dispose();
-    _cargoDescriptionController.dispose();
-    _itemCountController.dispose();
-    _weightKgController.dispose();
-    _recipientNameController.dispose();
-    _recipientPhoneController.dispose();
     super.dispose();
   }
 
@@ -167,23 +133,6 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
       setState(() {
         _addressController.text = result.address;
         _locationPoint = result.point;
-      });
-    }
-  }
-
-  Future<void> _pickDropoffLocation() async {
-    final result = await Navigator.of(context).push<PickedLocation>(
-      MaterialPageRoute(
-        builder: (_) => LocationPickerPage(
-          title: 'Drop-off Location',
-          initialPoint: _dropoffPoint,
-        ),
-      ),
-    );
-    if (result != null && mounted) {
-      setState(() {
-        _dropoffAddress = result.address;
-        _dropoffPoint = result.point;
       });
     }
   }
@@ -307,10 +256,6 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
       _showError('Please select a stop location', field: 'address');
       return;
     }
-    if (_dropoffAddress.isEmpty || _dropoffPoint == null) {
-      _showError('Please select a drop-off location', field: 'dropoffAddress');
-      return;
-    }
 
     setState(() {
       _isSubmitting = true;
@@ -322,19 +267,19 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
       List<String> photoUrls = List.from(_existingPhotoUrls);
 
       // Upload pending photos first
-      for (int i = 0; i < _pendingPhotos.length; i++) {
+      for (final photo in _pendingPhotos) {
         setState(() => _isUploadingPhoto = true);
         try {
           final stop = widget.stop;
-          if (stop != null) {
-            final updatedStop = await _service.uploadStopPhoto(
-              widget.groupId,
-              stop.id,
-              '', // photoUrl will be returned from the server
+          if (stop != null && stop.id != null) {
+            final result = await _service.uploadStopPhoto(
+              groupId: widget.groupId,
+              stopId: stop.id!,
+              imageBytes: photo.bytes,
             );
-            // The server should return the updated stop with new photo URL
-            // For now, we'll rely on the returned stop
-            photoUrls = updatedStop.photos;
+            if (result['url'] != null) {
+              photoUrls.add(result['url']!);
+            }
           }
         } catch (e) {
           if (!mounted) return;
@@ -344,73 +289,31 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
         }
       }
 
-      // Prepare cargo fields for API
-      final cargoCategoryId = _cargoCategoryId?.trim();
-      final sizeOptionId = _sizeOptionId?.trim();
-      final cargoDescription = _cargoDescriptionController.text.trim();
-      final itemCount = int.tryParse(_itemCountController.text.trim());
-      final weightKg = double.tryParse(_weightKgController.text.trim());
-      final paymentMethod = _paymentMethod?.trim();
-      final farePaidBy = _farePaidBy?.trim();
-      final recipientName = _recipientNameController.text.trim();
-      final recipientPhone = _recipientPhoneController.text.trim();
+      // Prepare notes for API
       final notes = _notesController.text.trim();
 
-      GroupStop savedStop;
-      final cargoCategoryIdValue = cargoCategoryId ?? '';
-      final sizeOptionIdValue = sizeOptionId ?? '';
-      final paymentMethodValue = paymentMethod ?? '';
-      final farePaidByValue = farePaidBy ?? '';
-      final recipientNameValue = recipientName;
-      final recipientPhoneValue = recipientPhone;
+      final stopToSave = GroupStop(
+        id: widget.stop?.id,
+        address: _addressController.text.trim(),
+        latitude: _locationPoint!.latitude,
+        longitude: _locationPoint!.longitude,
+        notes: notes.isEmpty ? null : notes,
+        sequence: widget.stop?.sequence ?? 1,
+        photos: photoUrls,
+      );
 
-      if (_isEditing && widget.stop != null) {
+      GroupStop savedStop;
+
+      if (_isEditing && widget.stop != null && widget.stop!.id != null) {
         savedStop = await _service.updateStop(
-          widget.groupId,
-          widget.stop!.id,
-          address: _addressController.text.trim(),
-          latitude: _locationPoint!.latitude,
-          longitude: _locationPoint!.longitude,
-          notes: notes.isEmpty ? null : notes,
-          cargoCategoryId: cargoCategoryIdValue.isEmpty ? null : cargoCategoryIdValue,
-          sizeOptionId: sizeOptionIdValue.isEmpty ? null : sizeOptionIdValue,
-          cargoDescription: cargoDescription.isEmpty ? null : cargoDescription,
-          itemCount: itemCount ?? 0,
-          isFragile: _isFragile,
-          weightKg: weightKg,
-          dropoffAddress: _dropoffAddress.isEmpty ? null : _dropoffAddress,
-          dropoffLatitude: _dropoffPoint!.latitude,
-          dropoffLongitude: _dropoffPoint!.longitude,
-          paymentMethod: paymentMethodValue.isEmpty ? null : paymentMethodValue,
-          farePaidBy: farePaidByValue.isEmpty ? null : farePaidByValue,
-          recipientName: recipientNameValue.isEmpty ? null : recipientNameValue,
-          recipientPhone: recipientPhoneValue.isEmpty ? null : recipientPhoneValue,
-          photos: photoUrls.isEmpty ? null : photoUrls,
+          groupId: widget.groupId,
+          stopId: widget.stop!.id!,
+          stop: stopToSave,
         );
       } else {
         savedStop = await _service.addStop(
-          widget.groupId,
-          address: _addressController.text.trim(),
-          latitude: _locationPoint!.latitude,
-          longitude: _locationPoint!.longitude,
-          notes: notes.isEmpty ? null : notes,
-          sequence: _isEditing && widget.stop != null
-              ? widget.stop!.sequence ?? 0
-              : 0, // Will be set by server
-          cargoCategoryId: cargoCategoryIdValue.isEmpty ? null : cargoCategoryIdValue,
-          sizeOptionId: sizeOptionIdValue.isEmpty ? null : sizeOptionIdValue,
-          cargoDescription: cargoDescription.isEmpty ? null : cargoDescription,
-          itemCount: itemCount ?? 0,
-          isFragile: _isFragile,
-          weightKg: weightKg,
-          dropoffAddress: _dropoffAddress.isEmpty ? null : _dropoffAddress,
-          dropoffLatitude: _dropoffPoint!.latitude,
-          dropoffLongitude: _dropoffPoint!.longitude,
-          paymentMethod: paymentMethodValue.isEmpty ? null : paymentMethodValue,
-          farePaidBy: farePaidByValue.isEmpty ? null : farePaidByValue,
-          recipientName: recipientNameValue.isEmpty ? null : recipientNameValue,
-          recipientPhone: recipientPhoneValue.isEmpty ? null : recipientPhoneValue,
-          photos: photoUrls.isEmpty ? null : photoUrls,
+          groupId: widget.groupId,
+          stop: stopToSave,
         );
       }
 
@@ -433,18 +336,17 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
 
   Future<void> _removeUploadedPhoto(String photoUrl) async {
     final stop = widget.stop;
-    if (stop == null) return;
+    if (stop == null || stop.id == null) return;
     setState(() => _isSubmitting = true);
     try {
-      final updatedStop = await _service.deleteStopPhoto(
-        widget.groupId,
-        stop.id,
-        photoUrl,
+      await _service.deleteStopPhoto(
+        groupId: widget.groupId,
+        stopId: stop.id!,
+        photoId: photoUrl,
       );
       if (!mounted) return;
       setState(() {
-        _existingPhotoUrls.clear();
-        _existingPhotoUrls.addAll(updatedStop.photos);
+        _existingPhotoUrls.remove(photoUrl);
       });
     } on ShipmentGroupException catch (error) {
       _showError(error.message, field: 'photos');
@@ -477,7 +379,7 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Stop Location Section
+            // Stop Location Section (this is the dropoff location)
             CargoSectionLabel('Stop Location'),
             _LocationInput(
               controller: _addressController,
@@ -502,253 +404,8 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
             ),
 
             const SizedBox(height: 24),
-            CargoSectionLabel('Drop-off Location'),
-            _LocationInput(
-              controller: TextEditingController(text: _dropoffAddress),
-              label: 'Drop-off Address',
-              hint: 'Enter drop-off address',
-              onTap: _pickDropoffLocation,
-              readOnly: true,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Enter drop-off address';
-                }
-                return null;
-              },
-            ),
-
-            const SizedBox(height: 24),
             CargoSectionLabel('Cargo Details'),
 
-            // Cargo Category
-            DropdownButtonFormField<String>(
-              initialValue: _cargoCategoryId?.isNotEmpty == true ? _cargoCategoryId : null,
-              decoration: InputDecoration(
-                labelText: 'Cargo Category',
-                prefixIcon: const Icon(Icons.category_outlined, color: AppColors.darkGreen),
-                filled: true,
-                fillColor: AppColors.light,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(color: AppColors.borderLight),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: const BorderSide(color: AppColors.accent, width: 2),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              ),
-              style: AppTypography.bodyMd,
-              hint: const Text('Select category'),
-              items: const [
-                DropdownMenuItem(value: 'furniture', child: Text('Furniture')),
-                DropdownMenuItem(value: 'electronics', child: Text('Electronics')),
-                DropdownMenuItem(value: 'appliances', child: Text('Appliances')),
-                DropdownMenuItem(value: 'boxes', child: Text('Boxes & Packages')),
-                DropdownMenuItem(value: 'other', child: Text('Other')),
-              ],
-              onChanged: (value) => setState(() => _cargoCategoryId = value),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return 'Select cargo category';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 12),
-
-            // Size Option
-            DropdownButtonFormField<String>(
-              initialValue: _sizeOptionId?.isNotEmpty == true ? _sizeOptionId : null,
-              decoration: InputDecoration(
-                labelText: 'Size Option',
-                prefixIcon: const Icon(Icons.straighten_outlined, color: AppColors.darkGreen),
-                filled: true,
-                fillColor: AppColors.light,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(color: AppColors.borderLight),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: const BorderSide(color: AppColors.accent, width: 2),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              ),
-              style: AppTypography.bodyMd,
-              hint: const Text('Select size'),
-              items: const [
-                DropdownMenuItem(value: 'small', child: Text('Small')),
-                DropdownMenuItem(value: 'medium', child: Text('Medium')),
-                DropdownMenuItem(value: 'large', child: Text('Large')),
-                DropdownMenuItem(value: 'extra_large', child: Text('Extra Large')),
-              ],
-              onChanged: (value) => setState(() => _sizeOptionId = value),
-            ),
-            const SizedBox(height: 12),
-
-            // Cargo Description
-            CargoTextField(
-              controller: _cargoDescriptionController,
-              label: 'Cargo Description',
-              hint: 'Describe the cargo',
-              maxLines: 3,
-            ),
-            const SizedBox(height: 12),
-
-            // Item Count & Weight Row
-            Row(
-              children: [
-                Expanded(
-                  child: CargoTextField(
-                    controller: _itemCountController,
-                    label: 'Item Count',
-                    hint: 'e.g., 5',
-                    keyboardType: TextInputType.number,
-                    validator: (value) {
-                      if (value != null && value.isNotEmpty) {
-                        final count = int.tryParse(value);
-                        if (count == null || count < 1) {
-                          return 'Enter valid count';
-                        }
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: CargoTextField(
-                    controller: _weightKgController,
-                    label: 'Weight (kg)',
-                    hint: 'e.g., 10.5',
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    validator: (value) {
-                      if (value != null && value.isNotEmpty) {
-                        final weight = double.tryParse(value);
-                        if (weight == null || weight <= 0) {
-                          return 'Enter valid weight';
-                        }
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            // Fragile checkbox
-            CheckboxListTile(
-              title: Text('Fragile', style: AppTypography.bodyMd),
-              value: _isFragile,
-              onChanged: (value) =>
-                  setState(() => _isFragile = value ?? false),
-              activeColor: AppColors.accent,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-
-            const SizedBox(height: 24),
-            CargoSectionLabel('Payment & Recipient'),
-
-            // Payment Method
-            DropdownButtonFormField<String>(
-              initialValue: _paymentMethod?.isNotEmpty == true ? _paymentMethod : null,
-              decoration: InputDecoration(
-                labelText: 'Payment Method',
-                prefixIcon: const Icon(Icons.payment_outlined, color: AppColors.darkGreen),
-                filled: true,
-                fillColor: AppColors.light,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(color: AppColors.borderLight),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: const BorderSide(color: AppColors.accent, width: 2),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              ),
-              style: AppTypography.bodyMd,
-              hint: const Text('Select payment method'),
-              items: const [
-                DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                DropdownMenuItem(value: 'wallet', child: Text('Wallet')),
-                DropdownMenuItem(value: 'card', child: Text('Card')),
-              ],
-              onChanged: (value) => setState(() => _paymentMethod = value),
-            ),
-            const SizedBox(height: 12),
-
-            // Fare Paid By
-            DropdownButtonFormField<String>(
-              initialValue: _farePaidBy?.isNotEmpty == true ? _farePaidBy : null,
-              decoration: InputDecoration(
-                labelText: 'Fare Paid By',
-                prefixIcon: const Icon(Icons.person_outline, color: AppColors.darkGreen),
-                filled: true,
-                fillColor: AppColors.light,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: BorderSide(color: AppColors.borderLight),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  borderSide: const BorderSide(color: AppColors.accent, width: 2),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              ),
-              style: AppTypography.bodyMd,
-              hint: const Text('Select who pays'),
-              items: const [
-                DropdownMenuItem(value: 'sender', child: Text('Sender')),
-                DropdownMenuItem(value: 'recipient', child: Text('Recipient')),
-              ],
-              onChanged: (value) => setState(() => _farePaidBy = value),
-            ),
-            const SizedBox(height: 12),
-
-            // Recipient Name
-            CargoTextField(
-              controller: _recipientNameController,
-              label: 'Recipient Name',
-              hint: 'Enter recipient name',
-              keyboardType: TextInputType.name,
-            ),
-            const SizedBox(height: 12),
-
-            // Recipient Phone
-            CargoTextField(
-              controller: _recipientPhoneController,
-              label: 'Recipient Phone',
-              hint: 'Enter recipient phone',
-              keyboardType: TextInputType.phone,
-            ),
-
-            const SizedBox(height: 24),
-            CargoSectionLabel('Photos'),
-            Text(
-              'Add up to 10 photos of the cargo at this stop. Each photo must be no larger than 5 MB.',
-              style: AppTypography.bodySm,
-            ),
             const SizedBox(height: 12),
 
             // Photo upload buttons
@@ -935,7 +592,6 @@ class _LocationInput extends StatelessWidget {
     required this.hint,
     required this.onTap,
     this.validator,
-    this.readOnly = true,
   });
 
   final TextEditingController controller;
@@ -943,7 +599,6 @@ class _LocationInput extends StatelessWidget {
   final String hint;
   final VoidCallback onTap;
   final String? Function(String?)? validator;
-  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -954,7 +609,6 @@ class _LocationInput extends StatelessWidget {
         const SizedBox(height: 8),
         TextFormField(
           controller: controller,
-          readOnly: readOnly,
           onTap: onTap,
           style: AppTypography.bodyMd,
           decoration: InputDecoration(

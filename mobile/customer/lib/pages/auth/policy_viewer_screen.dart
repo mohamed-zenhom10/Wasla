@@ -83,6 +83,7 @@ class _PolicyViewerScreenState extends State<PolicyViewerScreen> {
         backgroundColor: AppColors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back to profile',
           icon: Icon(
             isArabic ? Icons.arrow_forward : Icons.arrow_back,
             color: AppColors.darkGreen,

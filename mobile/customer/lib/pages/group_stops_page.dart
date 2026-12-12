@@ -88,11 +88,11 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
   Future<void> _removeStop(int index) async {
     final stop = _stops[index];
     try {
-      await _service.removeStop(widget.groupId, stop.id);
+      await _service.deleteStop(groupId: widget.groupId, stopId: stop.id!);
       if (!mounted) return;
       setState(() {
         _stops.removeAt(index);
-        // Re-sequence remaining stops
+        // Re-sequence remaining stops using sequence field
         for (int i = 0; i < _stops.length; i++) {
           _stops[i] = _stops[i].copyWith(sequence: i + 1);
         }
@@ -114,7 +114,7 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
     final newStops = List<GroupStop>.from(_stops);
     final stop = newStops.removeAt(oldIndex);
     newStops.insert(newIndex, stop);
-    // Re-sequence all stops locally
+    // Re-order all stops locally using sequence field
     for (int i = 0; i < newStops.length; i++) {
       newStops[i] = newStops[i].copyWith(sequence: i + 1);
     }
@@ -123,12 +123,15 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
       _stops = newStops;
     });
 
-    // Persist the new order to the server
+    // Persist the new order to the server via individual stop updates
     try {
-      await _service.reorderStops(
-        widget.groupId,
-        _stops.map((s) => s.id).toList(),
-      );
+      for (int i = 0; i < newStops.length; i++) {
+        await _service.updateStop(
+          groupId: widget.groupId,
+          stopId: newStops[i].id!,
+          stop: newStops[i],
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       // Revert on failure - reload from server
@@ -140,9 +143,9 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
   }
 
   void _submit() {
-    if (_stops.isEmpty) {
+    if (_stops.length < 2) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add at least one stop')),
+        const SnackBar(content: Text('Please add at least two stops')),
       );
       return;
     }
@@ -175,7 +178,7 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
         children: [
           for (int i = 0; i < _stops.length; i++)
             _StopCard(
-              key: ValueKey(_stops[i].id),
+              key: ValueKey(_stops[i].id ?? '_add_stop'),
               index: i,
               stop: _stops[i],
               onEdit: () => _editStop(i),

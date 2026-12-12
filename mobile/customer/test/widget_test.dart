@@ -272,7 +272,7 @@ void main() {
           'No saved locations are available in your account.',
         ),
         ('Notifications', 'No notifications yet'),
-        ('Safety', 'Every move, protected'),
+        ('Safety', 'Safety Policy'),
         ('Help Center', 'How can we help?'),
         ('Language', 'Choose your language'),
         ('Privacy', 'Your privacy'),

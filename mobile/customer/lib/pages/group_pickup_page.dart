@@ -10,10 +10,12 @@ class GroupPickupPage extends StatefulWidget {
     super.key,
     required this.onComplete,
     this.initialPickup,
+    this.initialHelpersCount = 0,
   });
 
   final ValueChanged<GroupPickup> onComplete;
   final GroupPickup? initialPickup;
+  final int initialHelpersCount;
 
   @override
   State<GroupPickupPage> createState() => _GroupPickupPageState();
@@ -23,14 +25,11 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
   final _formKey = GlobalKey<FormState>();
   final _addressController = TextEditingController();
   final _notesController = TextEditingController();
-  final _recipientNameController = TextEditingController();
-  final _recipientPhoneController = TextEditingController();
+  final _helpersCountController = TextEditingController();
 
-  String _pickupType = 'now';
-  DateTime? _scheduledAt;
-  TimeOfDay? _scheduledTime;
   LatLng? _pickupPoint;
   String? _zoneId;
+  int _helpersCount = 0;
 
   @override
   void initState() {
@@ -38,27 +37,21 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
     if (widget.initialPickup != null) {
       _addressController.text = widget.initialPickup!.address;
       _notesController.text = widget.initialPickup!.notes ?? '';
-      _recipientNameController.text = widget.initialPickup!.recipientName ?? '';
-      _recipientPhoneController.text = widget.initialPickup!.recipientPhone ?? '';
-      _pickupType = widget.initialPickup!.pickupType;
-      _scheduledAt = widget.initialPickup!.pickupAt;
       _pickupPoint = LatLng(
         widget.initialPickup!.latitude,
         widget.initialPickup!.longitude,
       );
       _zoneId = widget.initialPickup!.zoneId;
-      if (_scheduledAt != null) {
-        _scheduledTime = TimeOfDay.fromDateTime(_scheduledAt!);
-      }
     }
+    _helpersCount = widget.initialHelpersCount;
+    _helpersCountController.text = _helpersCount.toString();
   }
 
   @override
   void dispose() {
     _addressController.dispose();
     _notesController.dispose();
-    _recipientNameController.dispose();
-    _recipientPhoneController.dispose();
+    _helpersCountController.dispose();
     super.dispose();
   }
 
@@ -75,48 +68,26 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
       setState(() {
         _addressController.text = result.address;
         _pickupPoint = result.point;
-        // Note: PickedLocation doesn't have zoneId yet, will need to add it
         _zoneId = null;
       });
     }
   }
 
-  Future<void> _pickDateTime() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _scheduledAt ?? DateTime.now().add(const Duration(days: 1)),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 30)),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: ColorScheme.light(primary: AppColors.accent),
-        ),
-        child: child!,
-      ),
-    );
-    if (date == null || !mounted) return;
-
-    final time = await showTimePicker(
-      context: context,
-      initialTime: _scheduledTime ?? TimeOfDay.now(),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: ColorScheme.light(primary: AppColors.accent),
-        ),
-        child: child!,
-      ),
-    );
-    if (time == null || !mounted) return;
-
+  void _incrementHelpers() {
     setState(() {
-      _scheduledAt = DateTime(
-        date.year,
-        date.month,
-        date.day,
-        time.hour,
-        time.minute,
-      );
-      _scheduledTime = time;
+      if (_helpersCount < 20) {
+        _helpersCount++;
+        _helpersCountController.text = _helpersCount.toString();
+      }
+    });
+  }
+
+  void _decrementHelpers() {
+    setState(() {
+      if (_helpersCount > 0) {
+        _helpersCount--;
+        _helpersCountController.text = _helpersCount.toString();
+      }
     });
   }
 
@@ -125,12 +96,6 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
     if (_pickupPoint == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a pickup location')),
-      );
-      return;
-    }
-    if (_pickupType == 'scheduled' && _scheduledAt == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a pickup time')),
       );
       return;
     }
@@ -143,16 +108,10 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
           ? null
           : _notesController.text.trim(),
       zoneId: _zoneId,
-      pickupAt: _pickupType == 'scheduled' ? _scheduledAt : null,
-      pickupType: _pickupType,
-      recipientName: _recipientNameController.text.trim().isEmpty
-          ? null
-          : _recipientNameController.text.trim(),
-      recipientPhone: _recipientPhoneController.text.trim().isEmpty
-          ? null
-          : _recipientPhoneController.text.trim(),
     );
 
+    // Return both pickup and helpersCount via a wrapper or just the pickup
+    // The caller (home_screen) will use _helpersCount from this page
     widget.onComplete(pickup);
   }
 
@@ -188,110 +147,67 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
                 return null;
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             Text(
-              'Pickup Type',
+              'Helpers Count',
               style: AppTypography.labelMd,
             ),
             const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(
-                  child: _PickupTypeChip(
-                    label: 'Now',
-                    value: 'now',
-                    selected: _pickupType == 'now',
-                    onTap: () => setState(() => _pickupType = 'now'),
+                InkWell(
+                  onTap: _decrementHelpers,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.light,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: const Icon(Icons.remove, color: AppColors.darkGreen, size: 24),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 16),
                 Expanded(
-                  child: _PickupTypeChip(
-                    label: 'Scheduled',
-                    value: 'scheduled',
-                    selected: _pickupType == 'scheduled',
-                    onTap: () => setState(() => _pickupType = 'scheduled'),
+                  child: CargoTextField(
+                    controller: _helpersCountController,
+                    label: 'Number of Helpers',
+                    hint: '0',
+                    icon: Icons.people_outline,
+                    keyboardType: TextInputType.number,
+                    readOnly: true,
+                    onTap: () {},
+                  ),
+                ),
+                const SizedBox(width: 16),
+                InkWell(
+                  onTap: _incrementHelpers,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.light,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: const Icon(Icons.add, color: AppColors.darkGreen, size: 24),
                   ),
                 ),
               ],
             ),
-            if (_pickupType == 'scheduled') ...[
-              const SizedBox(height: 16),
-              Text(
-                'Select Pickup Time',
-                style: AppTypography.labelMd,
-              ),
-              const SizedBox(height: 8),
-              InkWell(
-                onTap: _pickDateTime,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 16,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.light,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: AppColors.borderLight),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.calendar_today_outlined,
-                        color: AppColors.darkGreen,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _scheduledAt != null
-                              ? '${_formatDate(_scheduledAt!)} at ${_scheduledTime!.format(context)}'
-                              : 'Choose Date & Time',
-                          style: _scheduledAt != null
-                              ? AppTypography.bodyMd
-                              : AppTypography.bodyMd.copyWith(
-                                  color: AppColors.gray,
-                                ),
-                        ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right,
-                        color: AppColors.darkGreen,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 24),
+            const SizedBox(height: 8),
             Text(
-              'Recipient Details (Optional)',
-              style: AppTypography.headingSm,
+              'Helpers assist with loading/unloading at pickup and all stops.',
+              style: AppTypography.bodySm.copyWith(color: AppColors.gray),
             ),
-            const SizedBox(height: 16),
-            CargoTextField(
-              controller: _recipientNameController,
-              label: 'Recipient Name',
-              hint: 'Enter recipient name',
-              icon: Icons.person_outline,
-              keyboardType: TextInputType.name,
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 16),
-            CargoTextField(
-              controller: _recipientPhoneController,
-              label: 'Recipient Phone',
-              hint: 'Enter recipient phone',
-              icon: Icons.phone_outlined,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             CargoTextField(
               controller: _notesController,
               label: 'Notes (Optional)',
-              hint: 'Enter notes',
+              hint: 'Enter notes for the driver',
               icon: Icons.note_outlined,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.done,
@@ -300,59 +216,9 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
             const SizedBox(height: 24),
             NoticePanel(
               icon: Icons.info_outline,
-              text: 'The driver will call the recipient when arriving at the pickup location.',
+              text: 'The driver will call you when arriving at the pickup location.',
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  String _formatDate(DateTime date) {
-    final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-    return '${date.day} ${months[date.month - 1]} ${date.year}';
-  }
-}
-
-class _PickupTypeChip extends StatelessWidget {
-  const _PickupTypeChip({
-    required this.label,
-    required this.value,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final String value;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.accent : AppColors.light,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: selected ? AppColors.accent : AppColors.borderLight,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: AppTypography.bodyMd.copyWith(
-              color: selected ? AppColors.white : AppColors.darkGreen,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
         ),
       ),
     );

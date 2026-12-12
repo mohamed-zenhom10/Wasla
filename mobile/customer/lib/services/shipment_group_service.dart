@@ -1,368 +1,232 @@
-import 'package:http/http.dart' as http;
+import '../models/shipment_group.dart';
+import 'auth_service.dart';
 
-import 'package:main/models/shipment_group.dart';
-import 'package:main/services/auth_service.dart';
-
-/// Service for managing group orders (shipment groups)
+/// Service for managing group shipment orders.
+/// All endpoints match the backend API contract exactly.
 class ShipmentGroupService {
-  ShipmentGroupService({this.client});
+  static const String _basePath = '/shipment-groups';
 
-  /// HTTP client for testing
-  final http.Client? client;
+  /// Gets the current user's group orders.
+  /// GET /shipment-groups?page=:page
+  /// Response: { groups: [...], page, hasMore }
+  Future<ShipmentGroupListPage> getMyGroups({int page = 1}) async {
+    final response = await _request(
+      'GET',
+      _basePath,
+      query: {'page': page.toString()},
+    );
+    return ShipmentGroupListPage.fromJson(response);
+  }
 
-  /// Create a new group order draft
-  /// POST /shipment-groups with common pickup info and helpers count only
-  /// Stops are added separately via POST /shipment-groups/:id/stops
+  /// Creates a new group order with pickup location and helpers count.
+  /// POST /shipment-groups
+  /// Body: { pickup: {address, lat, lng, notes?, zoneId?}, helpersCount }
   Future<ShipmentGroup> createGroupOrder({
     required GroupPickup pickup,
-    int? helpersCount,
-    String? paymentMethod,
-    String? farePaidBy,
+    required int helpersCount,
   }) async {
     final body = {
       'pickup': pickup.toJson(),
-      if (helpersCount != null) 'helpersCount': helpersCount,
-      if (paymentMethod?.trim().isNotEmpty == true)
-        'paymentMethod': paymentMethod!.trim(),
-      if (farePaidBy?.trim().isNotEmpty == true)
-        'farePaidBy': farePaidBy!.trim(),
+      'helpersCount': helpersCount,
     };
-
-    final response = await _request(
-      method: 'POST',
-      endpoint: '/shipment-groups',
-      body: body,
-    );
-
-    return ShipmentGroup.fromResponse(response);
+    final response = await _request('POST', _basePath, body: body);
+    return ShipmentGroup.fromJson(response);
   }
 
-  /// Add a stop to an existing group order
-  Future<GroupStop> addStop(
-    String groupId, {
-    required String address,
-    required double latitude,
-    required double longitude,
-    String? notes,
-    required int sequence,
-    // Stop-specific cargo fields
-    String? cargoCategoryId,
-    String? sizeOptionId,
-    String? cargoDescription,
-    int? itemCount,
-    bool? isFragile,
-    double? weightKg,
-    String? dropoffAddress,
-    double? dropoffLatitude,
-    double? dropoffLongitude,
-    String? paymentMethod,
-    String? farePaidBy,
-    String? recipientName,
-    String? recipientPhone,
-    List<String>? photos,
+  /// Adds a drop-off stop to an existing group order.
+  /// POST /shipment-groups/:id/stops
+  /// Body: { address, lat, lng, notes?, sequence, paymentMethod?, farePaidBy?, recipient?: {name, phone}, deliveryCode? }
+  Future<GroupStop> addStop({
+    required String groupId,
+    required GroupStop stop,
+  }) async {
+    final body = stop.toJson();
+    final response = await _request('POST', '$_basePath/$groupId/stops', body: body);
+    // Response: { stop: { ... } }
+    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
+  }
+
+  /// Updates an existing drop-off stop.
+  /// PATCH /shipment-groups/:id/stops/:stopId
+  /// Body: same as addStop (partial update supported)
+  Future<GroupStop> updateStop({
+    required String groupId,
+    required String stopId,
+    required GroupStop stop,
+  }) async {
+    final body = stop.toJson();
+    final response = await _request('PATCH', '$_basePath/$groupId/stops/$stopId', body: body);
+    // Response: { stop: { ... } }
+    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
+  }
+
+  /// Deletes a drop-off stop from a group order.
+  /// DELETE /shipment-groups/:id/stops/:stopId
+  Future<void> deleteStop({
+    required String groupId,
+    required String stopId,
+  }) async {
+    await _request('DELETE', '$_basePath/$groupId/stops/$stopId');
+  }
+
+  /// Gets full details of a group order.
+  /// GET /shipment-groups/:id
+  /// Response: { shipmentGroup: { ... } }
+  Future<ShipmentGroup> getGroup(String groupId) async {
+    final response = await _request('GET', '$_basePath/$groupId');
+    final group = response['shipmentGroup'] ?? response;
+    return ShipmentGroup.fromJson(group as Map<String, dynamic>);
+  }
+
+  /// Gets quotes for a group order.
+  /// POST /shipment-groups/:id/quotes
+  /// Body: { pickupType: 'now'|'scheduled', pickupAt?: ISO8601, couponCode? }
+  /// Response: { group: { quotes: [...] } }
+  Future<List<GroupQuote>> getQuotes({
+    required String groupId,
+    required String pickupType, // 'now' or 'scheduled'
+    String? pickupAt,
+    String? couponCode,
   }) async {
     final body = <String, dynamic>{
-      'address': address,
-      'lat': latitude,
-      'lng': longitude,
-      'sequence': sequence,
-      if (notes?.trim().isNotEmpty == true) 'notes': notes!.trim(),
-      if (cargoCategoryId?.trim().isNotEmpty == true)
-        'cargoCategoryId': cargoCategoryId!.trim(),
-      if (sizeOptionId?.trim().isNotEmpty == true)
-        'sizeOptionId': sizeOptionId!.trim(),
-      if (cargoDescription?.trim().isNotEmpty == true)
-        'cargoDescription': cargoDescription!.trim(),
-      if (itemCount != null) 'itemCount': itemCount,
-      if (isFragile != null) 'isFragile': isFragile,
-      if (weightKg != null) 'weightKg': weightKg,
-      if (dropoffAddress?.trim().isNotEmpty == true)
-        'dropoffAddress': dropoffAddress!.trim(),
-      if (dropoffLatitude != null) 'dropoffLat': dropoffLatitude,
-      if (dropoffLongitude != null) 'dropoffLng': dropoffLongitude,
-      if (paymentMethod?.trim().isNotEmpty == true)
-        'paymentMethod': paymentMethod!.trim(),
-      if (farePaidBy?.trim().isNotEmpty == true)
-        'farePaidBy': farePaidBy!.trim(),
-      if (recipientName?.trim().isNotEmpty == true)
-        'recipientName': recipientName!.trim(),
-      if (recipientPhone?.trim().isNotEmpty == true)
-        'recipientPhone': recipientPhone!.trim(),
-      if (photos != null && photos.isNotEmpty) 'photos': photos,
+      'pickupType': pickupType,
     };
+    if (pickupAt != null) body['pickupAt'] = pickupAt;
+    if (couponCode != null) body['couponCode'] = couponCode;
 
-    final response = await _request(
-      method: 'POST',
-      endpoint: '/shipment-groups/$groupId/stops',
-      body: body,
-    );
-
-    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
-  }
-
-  /// Update a stop in an existing group order
-  Future<GroupStop> updateStop(
-    String groupId,
-    String stopId, {
-    String? address,
-    double? latitude,
-    double? longitude,
-    String? notes,
-    // Stop-specific cargo fields
-    String? cargoCategoryId,
-    String? sizeOptionId,
-    String? cargoDescription,
-    int? itemCount,
-    bool? isFragile,
-    double? weightKg,
-    String? dropoffAddress,
-    double? dropoffLatitude,
-    double? dropoffLongitude,
-    String? paymentMethod,
-    String? farePaidBy,
-    String? recipientName,
-    String? recipientPhone,
-    List<String>? photos,
-  }) async {
-    final body = <String, dynamic>{};
-    if (address != null && address.trim().isNotEmpty) {
-      body['address'] = address.trim();
-    }
-    if (latitude != null) {
-      body['lat'] = latitude;
-    }
-    if (longitude != null) {
-      body['lng'] = longitude;
-    }
-    if (notes != null && notes.trim().isNotEmpty) {
-      body['notes'] = notes.trim();
-    }
-    if (cargoCategoryId != null && cargoCategoryId.trim().isNotEmpty) {
-      body['cargoCategoryId'] = cargoCategoryId.trim();
-    }
-    if (sizeOptionId != null && sizeOptionId.trim().isNotEmpty) {
-      body['sizeOptionId'] = sizeOptionId.trim();
-    }
-    if (cargoDescription != null && cargoDescription.trim().isNotEmpty) {
-      body['cargoDescription'] = cargoDescription.trim();
-    }
-    if (itemCount != null) {
-      body['itemCount'] = itemCount;
-    }
-    if (isFragile != null) {
-      body['isFragile'] = isFragile;
-    }
-    if (weightKg != null) {
-      body['weightKg'] = weightKg;
-    }
-    if (dropoffAddress != null && dropoffAddress.trim().isNotEmpty) {
-      body['dropoffAddress'] = dropoffAddress.trim();
-    }
-    if (dropoffLatitude != null) {
-      body['dropoffLat'] = dropoffLatitude;
-    }
-    if (dropoffLongitude != null) {
-      body['dropoffLng'] = dropoffLongitude;
-    }
-    if (paymentMethod != null && paymentMethod.trim().isNotEmpty) {
-      body['paymentMethod'] = paymentMethod.trim();
-    }
-    if (farePaidBy != null && farePaidBy.trim().isNotEmpty) {
-      body['farePaidBy'] = farePaidBy.trim();
-    }
-    if (recipientName != null && recipientName.trim().isNotEmpty) {
-      body['recipientName'] = recipientName.trim();
-    }
-    if (recipientPhone != null && recipientPhone.trim().isNotEmpty) {
-      body['recipientPhone'] = recipientPhone.trim();
-    }
-    if (photos != null && photos.isNotEmpty) {
-      body['photos'] = photos;
-    }
-
-    final response = await _request(
-      method: 'PUT',
-      endpoint: '/shipment-groups/$groupId/stops/$stopId',
-      body: body,
-    );
-
-    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
-  }
-
-  /// Remove a stop from an existing group order
-  Future<void> removeStop(String groupId, String stopId) async {
-    await _request(
-      method: 'DELETE',
-      endpoint: '/shipment-groups/$groupId/stops/$stopId',
-    );
-  }
-
-  /// Reorder stops in an existing group order
-  /// Persists the new sequence via PUT /shipment-groups/:id/order
-  Future<void> reorderStops(
-    String groupId,
-    List<String> stopIds,
-  ) async {
-    final body = {'stopIds': stopIds};
-    await _request(
-      method: 'PUT',
-      endpoint: '/shipment-groups/$groupId/order',
-      body: body,
-    );
-  }
-
-  /// Upload a photo for a stop
-  /// PUT /shipment-groups/:id/stops/:stopId/photos
-  Future<GroupStop> uploadStopPhoto(
-    String groupId,
-    String stopId,
-    String photoUrl,
-  ) async {
-    final body = {'photoUrl': photoUrl};
-    final response = await _request(
-      method: 'PUT',
-      endpoint: '/shipment-groups/$groupId/stops/$stopId/photos',
-      body: body,
-    );
-    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
-  }
-
-  /// Delete a photo from a stop
-  /// DELETE /shipment-groups/:id/stops/:stopId/photos?photoUrl=...
-  Future<GroupStop> deleteStopPhoto(
-    String groupId,
-    String stopId,
-    String photoUrl,
-  ) async {
-    final query = {'photoUrl': photoUrl};
-    final response = await _request(
-      method: 'DELETE',
-      endpoint: '/shipment-groups/$groupId/stops/$stopId/photos',
-      query: query,
-    );
-    return GroupStop.fromJson(response['stop'] as Map<String, dynamic>);
-  }
-
-  /// Get all group orders for the current user (paginated)
-  Future<ShipmentGroupPage> getMyGroups({int page = 1}) async {
-    final response = await _request(
-      method: 'GET',
-      endpoint: '/shipment-groups',
-      query: {'page': '$page'},
-    );
-
-    return ShipmentGroupPage.fromJson(response);
-  }
-
-  /// Get a specific group order by ID
-  Future<ShipmentGroup> getGroup(String groupId) async {
-    final response = await _request(
-      method: 'GET',
-      endpoint: '/shipment-groups/$groupId',
-    );
-
-    return ShipmentGroup.fromResponse(response);
-  }
-
-  /// Get quotes for a group order
-  Future<List<GroupQuote>> getQuotes(String groupId) async {
-    final response = await _request(
-      method: 'GET',
-      endpoint: '/shipment-groups/$groupId/quotes',
-    );
-
-    final quotes = response['quotes'] as List? ?? const [];
-    return quotes
-        .whereType<Map>()
-        .map((item) => GroupQuote.fromJson(Map<String, dynamic>.from(item)))
+    final response = await _request('POST', '$_basePath/$groupId/quotes', body: body);
+    final group = response['group'] as Map<String, dynamic>?;
+    final quotes = group?['quotes'] as List?;
+    return (quotes ?? [])
+        .map((e) => GroupQuote.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  /// Accept a quote for a group order
-  Future<ShipmentGroup> acceptQuote(String groupId, String quoteId) async {
-    final response = await _request(
-      method: 'POST',
-      endpoint: '/shipment-groups/$groupId/quotes/$quoteId/accept',
-      body: {},
-    );
-
-    return ShipmentGroup.fromResponse(response);
+  /// Accepts a quote for a group order.
+  /// POST /shipment-groups/:id/quotes/accept
+  /// Body: { vehicleTypeId }
+  /// Response: { shipmentGroup: { ... } }
+  Future<ShipmentGroup> acceptQuote({
+    required String groupId,
+    required String vehicleTypeId,
+  }) async {
+    final body = {
+      'vehicleTypeId': vehicleTypeId,
+    };
+    final response = await _request('POST', '$_basePath/$groupId/quotes/accept', body: body);
+    final group = response['shipmentGroup'] ?? response;
+    return ShipmentGroup.fromJson(group as Map<String, dynamic>);
   }
 
-  /// Get tracking information for a group order
+  /// Gets real-time tracking for an active group order.
+  /// GET /shipment-groups/:id/tracking
+  /// Response: { tracking: { ... } }
   Future<GroupTracking> getTracking(String groupId) async {
-    final response = await _request(
-      method: 'GET',
-      endpoint: '/shipment-groups/$groupId/tracking',
-    );
-
-    return GroupTracking.fromJson(response);
+    final response = await _request('GET', '$_basePath/$groupId/tracking');
+    final tracking = response['tracking'] ?? response;
+    return GroupTracking.fromJson(tracking as Map<String, dynamic>);
   }
 
-  /// Preview cancellation (check fees without cancelling)
-  Future<CancellationPreview> previewCancellation(String groupId) async {
-    final response = await _request(
-      method: 'POST',
-      endpoint: '/shipment-groups/$groupId/cancellation/preview',
-      body: {},
-    );
-
+  /// Previews cancellation fee for a group order.
+  /// POST /shipment-groups/:id/cancel (with acceptFee: false)
+  /// Body: { reason, acceptFee: false }
+  /// Response: { willBeCancelled, cancellationFee, cancellationReason?, penaltyAmount? }
+  Future<CancellationPreview> previewCancellation({
+    required String groupId,
+    required String reason,
+  }) async {
+    final body = {
+      'reason': reason,
+      'acceptFee': false,
+    };
+    final response = await _request('POST', '$_basePath/$groupId/cancel', body: body);
     return CancellationPreview.fromJson(response);
   }
 
-  /// Cancel a group order
-  Future<CancellationResult> cancelGroup(String groupId, {String? reason}) async {
-    final body = <String, dynamic>{};
-    if (reason != null && reason.trim().isNotEmpty) {
-      body['reason'] = reason.trim();
+  /// Cancels a group order.
+  /// POST /shipment-groups/:id/cancel
+  /// Body: { reason, acceptFee: true }
+  /// Response: { success, message, group?, feeCharged? }
+  /// Throws ShipmentGroupException with code 'CANCEL_FEE' if fee applies and acceptFee=false
+  Future<CancellationResult> cancelGroup({
+    required String groupId,
+    required String reason,
+    required bool acceptFee,
+  }) async {
+    final body = {
+      'reason': reason,
+      'acceptFee': acceptFee,
+    };
+    try {
+      final response = await _request('POST', '$_basePath/$groupId/cancel', body: body);
+      return CancellationResult.fromJson(response);
+    } on AuthenticatedApiException catch (e) {
+      // Re-throw with ShipmentGroupException wrapper to preserve error details
+      // AuthenticatedApiException has fields: code, message, field, statusCode, details
+      throw ShipmentGroupException(
+        code: e.code,
+        message: e.message,
+        field: e.field,
+        statusCode: e.statusCode,
+        details: e.details,
+      );
     }
-
-    final response = await _request(
-      method: 'POST',
-      endpoint: '/shipment-groups/$groupId/cancel',
-      body: body.isEmpty ? null : body,
-    );
-
-    return CancellationResult.fromJson(response);
   }
 
-  Future<Map<String, dynamic>> _request({
-    required String method,
-    required String endpoint,
+  /// Uploads a photo for a specific stop.
+  /// POST /shipment-groups/:id/stops/:stopId/photos
+  /// Multipart: file (image)
+  /// Response: { photoId, url }
+  Future<Map<String, String>> uploadStopPhoto({
+    required String groupId,
+    required String stopId,
+    required List<int> imageBytes,
+  }) async {
+    final uploadTimeout = const Duration(seconds: 60);
+    final response = await AuthService.apiRequest(
+      method: 'POST',
+      endpoint: '$_basePath/$groupId/stops/$stopId/photos',
+      bytes: imageBytes,
+      contentType: 'image/jpeg',
+      timeout: uploadTimeout,
+    );
+    return {
+      'photoId': response['photoId'] as String,
+      'url': response['url'] as String,
+    };
+  }
+
+  /// Deletes a stop photo.
+  /// DELETE /shipment-groups/:id/stops/:stopId/photos/:photoId
+  Future<void> deleteStopPhoto({
+    required String groupId,
+    required String stopId,
+    required String photoId,
+  }) async {
+    await _request('DELETE', '$_basePath/$groupId/stops/$stopId/photos/$photoId');
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String method,
+    String endpoint, {
     Map<String, dynamic>? body,
-    List<int>? bytes,
-    String? contentType,
     Map<String, String>? query,
-    bool authenticated = true,
-    Duration? timeout,
   }) async {
     try {
       return await AuthService.apiRequest(
         method: method,
         endpoint: endpoint,
         body: body,
-        bytes: bytes,
-        contentType: contentType,
         query: query,
-        authenticated: authenticated,
-        timeout: timeout,
       );
     } on AuthenticatedApiException catch (error) {
       throw ShipmentGroupException(
-        error.message,
+        code: error.code,
+        message: error.message,
+        field: error.field,
         statusCode: error.statusCode,
+        details: error.details,
       );
     }
   }
-}
-
-/// Exception class for ShipmentGroupService errors
-class ShipmentGroupException implements Exception {
-  const ShipmentGroupException(this.message, {this.statusCode});
-
-  final String message;
-  final int? statusCode;
-
-  @override
-  String toString() => message;
 }

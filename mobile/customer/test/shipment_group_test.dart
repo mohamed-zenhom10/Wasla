@@ -101,11 +101,13 @@ void main() {
               {
                 'id': 'Q1',
                 'vehicleTypeId': '2',
+                'transportAmount': '400.00',
+                'helpersAmount': '50.00',
+                'groupDiscountAmount': '0.00',
+                'amount': '450.00',
+                'customerAmount': '450.00',
                 'status': 'offered',
                 'recommended': true,
-                'customerAmount': '450.00',
-                'helpersCount': 1,
-                'helpersAmount': '50.00',
                 'expiresAt': '2024-01-15T12:00:00Z',
               },
             ],
@@ -132,34 +134,42 @@ void main() {
       MockClient((request) async {
         expect(request.url.path, '/api/shipment-groups/G1/quotes');
         expect(request.headers['authorization'], 'Bearer $token');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['pickupType'], 'now');
         return _response({
-          'quotes': [
-            {
-              'id': 'Q1',
-              'vehicleTypeId': '2',
-              'status': 'offered',
-              'recommended': true,
-              'customerAmount': '450.00',
-              'helpersCount': 1,
-              'helpersAmount': '50.00',
-              'expiresAt': DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
-            },
-            {
-              'id': 'Q2',
-              'vehicleTypeId': '3',
-              'status': 'offered',
-              'recommended': false,
-              'customerAmount': '500.00',
-              'helpersCount': 0,
-              'helpersAmount': '0.00',
-              'expiresAt': '2020-01-01T00:00:00Z',
-            },
-          ],
+          'group': {
+            'quotes': [
+              {
+                'id': 'Q1',
+                'vehicleTypeId': '2',
+                'transportAmount': '400.00',
+                'helpersAmount': '50.00',
+                'groupDiscountAmount': '0.00',
+                'amount': '450.00',
+                'customerAmount': '450.00',
+                'status': 'offered',
+                'recommended': true,
+                'expiresAt': DateTime.now().add(const Duration(hours: 1)).toIso8601String(),
+              },
+              {
+                'id': 'Q2',
+                'vehicleTypeId': '3',
+                'transportAmount': '500.00',
+                'helpersAmount': '0.00',
+                'groupDiscountAmount': '0.00',
+                'amount': '500.00',
+                'customerAmount': '500.00',
+                'status': 'offered',
+                'recommended': false,
+                'expiresAt': '2020-01-01T00:00:00Z',
+              },
+            ],
+          },
         });
       }),
     );
 
-    final quotes = await service.getQuotes('G1');
+    final quotes = await service.getQuotes(groupId: 'G1', pickupType: 'now');
 
     expect(quotes.length, 2);
     expect(quotes.first.isExpired, false);
@@ -170,34 +180,38 @@ void main() {
     AuthService.replaceHttpClientForTesting(
       MockClient((request) async {
         expect(request.method, 'POST');
-        expect(request.url.path, '/api/shipment-groups/G1/quotes/Q1/accept');
-        expect(request.body, '{}');
+        expect(request.url.path, '/api/shipment-groups/G1/quotes/accept');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['vehicleTypeId'], '2');
         expect(request.headers['authorization'], 'Bearer $token');
         return _response({
           'shipmentGroup': {
             'id': 'G1',
             'status': 'driver_assigned',
-            'acceptedQuote': {
+            'acceptedPrice': {
               'id': 'Q1',
               'vehicleTypeId': '2',
+              'transportAmount': '400.00',
+              'helpersAmount': '50.00',
+              'groupDiscountAmount': '0.00',
+              'amount': '450.00',
+              'customerAmount': '450.00',
               'status': 'accepted',
               'recommended': true,
-              'customerAmount': '450.00',
-              'helpersCount': 1,
-              'helpersAmount': '50.00',
               'expiresAt': '2024-01-15T12:00:00Z',
               'acceptedAt': '2024-01-15T10:30:00Z',
             },
+            'createdAt': '2024-01-15T10:00:00Z',
           },
         });
       }),
     );
 
-    final group = await service.acceptQuote('G1', 'Q1');
+    final group = await service.acceptQuote(groupId: 'G1', vehicleTypeId: '2');
 
-    expect(group.acceptedQuote?.id, 'Q1');
-    expect(group.acceptedQuote?.status, 'accepted');
-    expect(group.acceptedQuote?.acceptedAt, isNotNull);
+    expect(group.acceptedPrice?.id, 'Q1');
+    expect(group.acceptedPrice?.status, 'accepted');
+    expect(group.acceptedPrice?.acceptedAt, isNotNull);
     expect(group.isEditable, false);
   });
 
@@ -213,20 +227,21 @@ void main() {
             'tripStatus': 'heading_to_pickup',
             'signal': 'live',
             'nextStop': 'Stop 1',
-            'driverLocation': {'lat': 30.04, 'lng': 31.23, 'accuracyM': 10.5},
+            'driverLocation': {'lat': 30.04, 'lng': 31.23, 'address': 'Pickup'},
+            'driverAccuracyM': 10.5,
             'distanceToNextStopM': 500,
             'stops': [
               {
                 'id': 'S1',
                 'address': 'Stop 1',
                 'status': 'pending',
-                'sequence': 1,
+                'order': 1,
               },
               {
                 'id': 'S2',
                 'address': 'Stop 2',
                 'status': 'pending',
-                'sequence': 2,
+                'order': 2,
               },
             ],
           },
@@ -252,8 +267,10 @@ void main() {
     AuthService.replaceHttpClientForTesting(
       MockClient((request) async {
         expect(request.method, 'POST');
-        expect(request.url.path, '/api/shipment-groups/G1/cancellation/preview');
-        expect(request.body, '{}');
+        expect(request.url.path, '/api/shipment-groups/G1/cancel');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['acceptFee'], false);
+        expect(body['reason'], 'Test reason');
         expect(request.headers['authorization'], 'Bearer $token');
         return _response({
           'willBeCancelled': true,
@@ -264,7 +281,7 @@ void main() {
       }),
     );
 
-    final preview = await service.previewCancellation('G1');
+    final preview = await service.previewCancellation(groupId: 'G1', reason: 'Test reason');
 
     expect(preview.willBeCancelled, true);
     expect(preview.cancellationFee, '50.00');
@@ -279,6 +296,7 @@ void main() {
         expect(request.url.path, '/api/shipment-groups/G1/cancel');
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         expect(body['reason'], 'Changed my mind');
+        expect(body['acceptFee'], true);
         expect(request.headers['authorization'], 'Bearer $token');
         return _response({
           'success': true,
@@ -292,7 +310,7 @@ void main() {
       }),
     );
 
-    final result = await service.cancelGroup('G1', reason: 'Changed my mind');
+    final result = await service.cancelGroup(groupId: 'G1', reason: 'Changed my mind', acceptFee: true);
 
     expect(result.success, true);
     expect(result.message, 'Group order cancelled');
@@ -310,25 +328,22 @@ void main() {
         expect(body['pickup']['lat'], 30.0444);
         expect(body['pickup']['lng'], 31.2357);
         expect(body['helpersCount'], 1);
-        expect(body['paymentMethod'], 'cash');
         expect(request.headers['authorization'], 'Bearer $token');
         return _response({
-          'shipmentGroup': {
-            'id': 'GNEW',
-            'status': 'draft',
-          },
+          'id': 'GNEW',
+          'status': 'draft',
+          'createdAt': '2024-01-15T10:00:00Z',
         }, statusCode: 201);
       }),
     );
 
     final group = await service.createGroupOrder(
-      pickup: const GroupPickup(
+      pickup: GroupPickup(
         address: 'Nasr City',
         latitude: 30.0444,
         longitude: 31.2357,
       ),
       helpersCount: 1,
-      paymentMethod: 'cash',
     );
 
     expect(group.id, 'GNEW');
@@ -369,9 +384,9 @@ void main() {
       service.getGroup('G1'),
       throwsA(
         isA<ShipmentGroupException>().having(
-          (error) => error.message,
-          'message',
-          contains('A Customer account is required to manage shipments'),
+          (error) => error.statusCode,
+          'statusCode',
+          403,
         ),
       ),
     );
@@ -429,7 +444,7 @@ void main() {
   });
 
   test('GroupStop copyWith updates only specified fields', () {
-    const original = GroupStop(
+    final original = GroupStop(
       id: 'S1',
       address: 'Original',
       latitude: 30.0,
@@ -450,33 +465,39 @@ void main() {
     final activeQuote = GroupQuote(
       id: 'Q1',
       vehicleTypeId: '2',
+      transportAmount: '100.00',
+      helpersAmount: '0.00',
+      groupDiscountAmount: '0.00',
+      amount: '100.00',
+      customerAmount: '100.00',
       status: 'offered',
       recommended: true,
-      customerAmount: '100.00',
-      helpersCount: 0,
-      helpersAmount: '0.00',
       expiresAt: DateTime.now().add(const Duration(hours: 1)),
     );
 
     final expiredQuote = GroupQuote(
       id: 'Q2',
       vehicleTypeId: '2',
+      transportAmount: '100.00',
+      helpersAmount: '0.00',
+      groupDiscountAmount: '0.00',
+      amount: '100.00',
+      customerAmount: '100.00',
       status: 'offered',
       recommended: true,
-      customerAmount: '100.00',
-      helpersCount: 0,
-      helpersAmount: '0.00',
       expiresAt: DateTime.now().subtract(const Duration(hours: 1)),
     );
 
     final noExpiryQuote = GroupQuote(
       id: 'Q3',
       vehicleTypeId: '2',
+      transportAmount: '100.00',
+      helpersAmount: '0.00',
+      groupDiscountAmount: '0.00',
+      amount: '100.00',
+      customerAmount: '100.00',
       status: 'offered',
       recommended: true,
-      customerAmount: '100.00',
-      helpersCount: 0,
-      helpersAmount: '0.00',
       expiresAt: null,
     );
 
@@ -489,29 +510,40 @@ void main() {
     final draftGroup = ShipmentGroup(
       id: 'G1',
       status: 'draft',
+      stops: [],
+      quotes: [],
       createdAt: DateTime.now(),
+      timeline: [],
     );
 
     final searchingGroup = ShipmentGroup(
       id: 'G2',
       status: 'searching_driver',
+      stops: [],
+      quotes: [],
       createdAt: DateTime.now(),
+      timeline: [],
     );
 
     final acceptedGroup = ShipmentGroup(
       id: 'G3',
       status: 'driver_assigned',
-      acceptedQuote: GroupQuote(
+      stops: [],
+      quotes: [],
+      acceptedPrice: GroupQuote(
         id: 'Q1',
         vehicleTypeId: '2',
+        transportAmount: '100.00',
+        helpersAmount: '0.00',
+        groupDiscountAmount: '0.00',
+        amount: '100.00',
+        customerAmount: '100.00',
         status: 'accepted',
         recommended: true,
-        customerAmount: '100.00',
-        helpersCount: 0,
-        helpersAmount: '0.00',
         expiresAt: null,
       ),
       createdAt: DateTime.now(),
+      timeline: [],
     );
 
     expect(draftGroup.isEditable, true);
