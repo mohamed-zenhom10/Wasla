@@ -4,6 +4,7 @@ import 'package:main/models/shipment_group.dart';
 import 'package:main/pages/stop_details_page.dart';
 import 'package:main/services/shipment_group_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/components/main_button.dart';
 
 class GroupStopsPage extends StatefulWidget {
   const GroupStopsPage({
@@ -11,11 +12,15 @@ class GroupStopsPage extends StatefulWidget {
     required this.groupId,
     required this.onComplete,
     this.initialStops = const [],
+    this.initialPickup,
+    this.initialHelpersCount = 0,
   });
 
   final String groupId;
   final ValueChanged<List<GroupStop>> onComplete;
   final List<GroupStop> initialStops;
+  final GroupPickup? initialPickup;
+  final int initialHelpersCount;
 
   @override
   State<GroupStopsPage> createState() => _GroupStopsPageState();
@@ -24,29 +29,49 @@ class GroupStopsPage extends StatefulWidget {
 class _GroupStopsPageState extends State<GroupStopsPage> {
   final _service = ShipmentGroupService();
   late List<GroupStop> _stops;
+  GroupPickup? _pickup;
+  int _helpersCount = 0;
+  bool _isLoading = true;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
     _stops = List.from(widget.initialStops);
+    _pickup = widget.initialPickup;
+    _helpersCount = widget.initialHelpersCount;
     _loadStops();
   }
 
   Future<void> _loadStops() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       final group = await _service.getGroup(widget.groupId);
       if (!mounted) return;
       setState(() {
         _stops = group.stops;
+        _pickup = group.pickup ?? _pickup;
+        _isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = _getErrorMessage(e);
+      });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load stops: ${_getErrorMessage(e)}')),
+          SnackBar(content: Text('Failed to load stops: $_error')),
         );
       }
     }
+  }
+
+  void _retryLoad() {
+    _loadStops();
   }
 
   Future<void> _addStop() async {
@@ -114,24 +139,18 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
     final newStops = List<GroupStop>.from(_stops);
     final stop = newStops.removeAt(oldIndex);
     newStops.insert(newIndex, stop);
-    // Re-order all stops locally using sequence field
-    for (int i = 0; i < newStops.length; i++) {
-      newStops[i] = newStops[i].copyWith(sequence: i + 1);
-    }
 
     setState(() {
       _stops = newStops;
     });
 
-    // Persist the new order to the server via individual stop updates
+    // Persist the new order to the server using the dedicated reorder endpoint
     try {
-      for (int i = 0; i < newStops.length; i++) {
-        await _service.updateStop(
-          groupId: widget.groupId,
-          stopId: newStops[i].id!,
-          stop: newStops[i],
-        );
-      }
+      final stopIds = newStops.map((s) => s.id!).toList();
+      await _service.reorderStops(
+        groupId: widget.groupId,
+        stopIds: stopIds,
+      );
     } catch (e) {
       if (!mounted) return;
       // Revert on failure - reload from server
@@ -162,34 +181,127 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
   @override
   Widget build(BuildContext context) {
     return CargoPageScaffold(
-      title: 'Group Stops',
+      title: 'Group Order',
       step: 0,
       buttonText: 'Continue',
       onContinue: _submit,
-      child: ReorderableListView(
-        onReorderItem: (int oldIndex, int newIndex) {
-          // Adjust newIndex for the item being removed (deprecated onReorder adjusted automatically)
-          if (oldIndex < newIndex) {
-            newIndex -= 1;
-          }
-          _reorderStops(oldIndex, newIndex);
-        },
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      buttonEnabled: _stops.length >= 2,
+      isLoading: _isLoading,
+      footer: _buildFooter(),
+      child: _buildBody(),
+    );
+  }
+
+  Widget _buildFooter() {
+    if (_stops.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
         children: [
-          for (int i = 0; i < _stops.length; i++)
-            _StopCard(
-              key: ValueKey(_stops[i].id ?? '_add_stop'),
-              index: i,
-              stop: _stops[i],
-              onEdit: () => _editStop(i),
-              onRemove: () => _removeStop(i),
-            ),
-          _AddStopCard(
-            key: const ValueKey('add_stop'),
-            onTap: _addStop,
+          Text(
+            '${_stops.length} / 5 stops added',
+            style: AppTypography.bodySm.copyWith(color: AppColors.gray),
           ),
+          if (_stops.length >= 2)
+            Text(
+              'Minimum stops reached. You can continue.',
+              style: AppTypography.bodySm.copyWith(color: AppColors.accent),
+            ),
         ],
       ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 48, color: Colors.red),
+            const SizedBox(height: 16),
+            Text(
+              'Failed to load group',
+              style: AppTypography.headingSm,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: AppTypography.bodyMd.copyWith(color: AppColors.gray),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            MainButton(
+              text: 'Retry',
+              onPressed: _retryLoad,
+              borderRadius: 8,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Pickup information card
+        if (_pickup != null) ...[
+          _PickupInfoCard(pickup: _pickup!, helpersCount: _helpersCount),
+          const SizedBox(height: 24),
+        ],
+        // Stops section header
+        Row(
+          children: [
+            Text(
+              'Stops',
+              style: AppTypography.headingSm,
+            ),
+            const Spacer(),
+            Text(
+              '${_stops.length} / 5',
+              style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        // Stops list
+        if (_stops.isEmpty)
+          _EmptyStopsState(onAddStop: _addStop)
+        else
+          ReorderableListView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            onReorderItem: (int oldIndex, int newIndex) {
+              if (oldIndex < newIndex) {
+                newIndex -= 1;
+              }
+              _reorderStops(oldIndex, newIndex);
+            },
+            padding: EdgeInsets.zero,
+            children: [
+              for (int i = 0; i < _stops.length; i++)
+                _StopCard(
+                  key: ValueKey(_stops[i].id ?? 'stop_$i'),
+                  index: i,
+                  stop: _stops[i],
+                  onEdit: () => _editStop(i),
+                  onRemove: () => _removeStop(i),
+                ),
+              _AddStopCard(
+                key: const ValueKey('add_stop'),
+                onTap: _addStop,
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -358,6 +470,159 @@ class _AddStopCard extends StatelessWidget {
                 color: AppColors.accent,
                 fontWeight: FontWeight.w600,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PickupInfoCard extends StatelessWidget {
+  const _PickupInfoCard({
+    required this.pickup,
+    required this.helpersCount,
+  });
+
+  final GroupPickup pickup;
+  final int helpersCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.location_on_outlined,
+                    color: AppColors.accent,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Pickup Location',
+                        style: AppTypography.labelMd.copyWith(color: AppColors.gray),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        pickup.address,
+                        style: AppTypography.bodyMd,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (pickup.notes != null && pickup.notes!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(width: 40),
+                  Expanded(
+                    child: Text(
+                      pickup.notes!,
+                      style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.darkGreen.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.people_outline,
+                    color: AppColors.darkGreen,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'Helpers: $helpersCount',
+                  style: AppTypography.bodyMd.copyWith(
+                    color: AppColors.darkGreen,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyStopsState extends StatelessWidget {
+  const _EmptyStopsState({required this.onAddStop});
+
+  final VoidCallback onAddStop;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.add_location_outlined,
+                color: AppColors.accent,
+                size: 40,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'Add Your Stops',
+              style: AppTypography.headingSm,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Add at least two drop-off locations to create your group order. You can add up to 5 stops.',
+              style: AppTypography.bodyMd.copyWith(color: AppColors.gray),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            MainButton(
+              text: 'Add Stop',
+              onPressed: onAddStop,
+              borderRadius: 8,
             ),
           ],
         ),

@@ -11,10 +11,12 @@ class GroupQuotesPage extends StatefulWidget {
     super.key,
     required this.groupId,
     this.onQuoteAccepted,
+    this.onDriverRequested,
   });
 
   final String groupId;
   final ValueChanged<GroupQuote>? onQuoteAccepted;
+  final VoidCallback? onDriverRequested;
 
   @override
   State<GroupQuotesPage> createState() => _GroupQuotesPageState();
@@ -167,7 +169,10 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_acceptedQuote != null) ...[
-            _AcceptedQuoteBanner(quote: _acceptedQuote!),
+            _AcceptedQuoteBanner(
+              quote: _acceptedQuote!,
+              onRequestDriver: widget.onDriverRequested,
+            ),
             const SizedBox(height: 24),
           ],
           Text(
@@ -242,9 +247,10 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
 }
 
 class _AcceptedQuoteBanner extends StatelessWidget {
-  const _AcceptedQuoteBanner({required this.quote});
+  const _AcceptedQuoteBanner({required this.quote, this.onRequestDriver});
 
   final GroupQuote quote;
+  final VoidCallback? onRequestDriver;
 
   @override
   Widget build(BuildContext context) {
@@ -255,35 +261,49 @@ class _AcceptedQuoteBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.accent, width: 2),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.check, color: AppColors.white, size: 24),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Quote Accepted',
-                  style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.darkGreen,
-                    fontWeight: FontWeight.w600,
-                  ),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  shape: BoxShape.circle,
                 ),
-                Text(
-                  'Amount: ${quote.customerAmount}',
-                  style: AppTypography.bodySm.copyWith(color: AppColors.darkGreen),
+                child: const Icon(Icons.check, color: AppColors.white, size: 24),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Quote Accepted',
+                      style: AppTypography.bodyMd.copyWith(
+                        color: AppColors.darkGreen,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'Amount: ${quote.customerAmount}',
+                      style: AppTypography.bodySm.copyWith(color: AppColors.darkGreen),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+          if (onRequestDriver != null) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: MainButton(
+                text: 'اطلب سواق',
+                onPressed: onRequestDriver!,
+              ),
+            ),
+          ],
         ],
       ),
     );

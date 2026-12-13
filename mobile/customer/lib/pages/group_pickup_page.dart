@@ -13,7 +13,7 @@ class GroupPickupPage extends StatefulWidget {
     this.initialHelpersCount = 0,
   });
 
-  final ValueChanged<GroupPickup> onComplete;
+  final ValueChanged<(GroupPickup, int)> onComplete;
   final GroupPickup? initialPickup;
   final int initialHelpersCount;
 
@@ -110,9 +110,7 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
       zoneId: _zoneId,
     );
 
-    // Return both pickup and helpersCount via a wrapper or just the pickup
-    // The caller (home_screen) will use _helpersCount from this page
-    widget.onComplete(pickup);
+    widget.onComplete((pickup, _helpersCount));
   }
 
   @override

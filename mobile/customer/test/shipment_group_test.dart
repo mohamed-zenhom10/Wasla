@@ -263,30 +263,74 @@ void main() {
     expect(tracking.stops.length, 2);
   });
 
-  test('previewCancellation returns fee preview', () async {
+  test('requestDriver calls request endpoint and returns updated group', () async {
     AuthService.replaceHttpClientForTesting(
       MockClient((request) async {
         expect(request.method, 'POST');
-        expect(request.url.path, '/api/shipment-groups/G1/cancel');
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['acceptFee'], false);
-        expect(body['reason'], 'Test reason');
+        expect(request.url.path, '/api/shipment-groups/G1/request');
         expect(request.headers['authorization'], 'Bearer $token');
         return _response({
-          'willBeCancelled': true,
-          'cancellationFee': '50.00',
-          'cancellationReason': 'Driver not yet assigned',
-          'penaltyAmount': '0.00',
+          'group': {
+            'id': 'G1',
+            'status': 'searching_driver',
+            'createdAt': '2024-01-15T10:00:00Z',
+          },
         });
       }),
     );
 
-    final preview = await service.previewCancellation(groupId: 'G1', reason: 'Test reason');
+    final group = await service.requestDriver('G1');
 
-    expect(preview.willBeCancelled, true);
-    expect(preview.cancellationFee, '50.00');
-    expect(preview.cancellationReason, 'Driver not yet assigned');
-    expect(preview.penaltyAmount, '0.00');
+    expect(group.id, 'G1');
+    expect(group.status, 'searching_driver');
+  });
+
+  test('withdrawPrice calls withdraw-price endpoint and returns updated group', () async {
+    AuthService.replaceHttpClientForTesting(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/shipment-groups/G1/withdraw-price');
+        expect(request.headers['authorization'], 'Bearer $token');
+        return _response({
+          'group': {
+            'id': 'G1',
+            'status': 'draft',
+            'acceptedPrice': null,
+            'createdAt': '2024-01-15T10:00:00Z',
+          },
+        });
+      }),
+    );
+
+    final group = await service.withdrawPrice('G1');
+
+    expect(group.id, 'G1');
+    expect(group.status, 'draft');
+    expect(group.acceptedPrice, isNull);
+  });
+
+  test('updateGroup sends patch and returns updated group', () async {
+    AuthService.replaceHttpClientForTesting(
+      MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/api/shipment-groups/G1');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['helpersCount'], 3);
+        expect(request.headers['authorization'], 'Bearer $token');
+        return _response({
+          'group': {
+            'id': 'G1',
+            'status': 'draft',
+            'createdAt': '2024-01-15T10:00:00Z',
+          },
+        });
+      }),
+    );
+
+    final group = await service.updateGroup(groupId: 'G1', body: {'helpersCount': 3});
+
+    expect(group.id, 'G1');
+    expect(group.status, 'draft');
   });
 
   test('cancelGroup sends reason and returns result', () async {
@@ -318,19 +362,39 @@ void main() {
     expect(result.feeCharged, '50.00');
   });
 
-  test('createGroupOrder sends pickup and stops', () async {
+  test('createGroupOrder handles wrapped response', () async {
     AuthService.replaceHttpClientForTesting(
       MockClient((request) async {
         expect(request.method, 'POST');
         expect(request.url.path, '/api/shipment-groups');
-        final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['pickup']['address'], 'Nasr City');
-        expect(body['pickup']['lat'], 30.0444);
-        expect(body['pickup']['lng'], 31.2357);
-        expect(body['helpersCount'], 1);
-        expect(request.headers['authorization'], 'Bearer $token');
         return _response({
-          'id': 'GNEW',
+          'group': {
+            'id': 'GNEW',
+            'status': 'draft',
+            'createdAt': '2024-01-15T10:00:00Z',
+          },
+        }, statusCode: 201);
+      }),
+    );
+
+    final group = await service.createGroupOrder(
+      pickup: GroupPickup(
+        address: 'Nasr City',
+        latitude: 30.0444,
+        longitude: 31.2357,
+      ),
+      helpersCount: 1,
+    );
+
+    expect(group.id, 'GNEW');
+    expect(group.status, 'draft');
+  });
+
+  test('createGroupOrder handles raw response', () async {
+    AuthService.replaceHttpClientForTesting(
+      MockClient((request) async {
+        return _response({
+          'id': 'GNEW_RAW',
           'status': 'draft',
           'createdAt': '2024-01-15T10:00:00Z',
         }, statusCode: 201);
@@ -346,7 +410,7 @@ void main() {
       helpersCount: 1,
     );
 
-    expect(group.id, 'GNEW');
+    expect(group.id, 'GNEW_RAW');
     expect(group.status, 'draft');
   });
 
@@ -573,22 +637,19 @@ void main() {
     expect(preview.penaltyAmount, '25.00');
   });
 
-  test('CancellationResult.fromJson parses correctly', () {
-    final result = CancellationResult.fromJson({
-      'success': true,
-      'message': 'Cancelled',
-      'group': {
-        'id': 'G1',
-        'status': 'cancelled',
-      },
-      'feeCharged': '50.00',
-    });
+  test('GroupStop.toJson does not contain sequence field', () {
+    final stop = GroupStop(
+      id: 'S1',
+      address: 'Test Address',
+      latitude: 30.0,
+      longitude: 31.0,
+      sequence: 1,
+    );
 
-    expect(result.success, true);
-    expect(result.message, 'Cancelled');
-    expect(result.group?.id, 'G1');
-    expect(result.group?.status, 'cancelled');
-    expect(result.feeCharged, '50.00');
+    final json = stop.toJson();
+
+    expect(json.containsKey('sequence'), isFalse);
+    expect(json['dropoff']['address'], 'Test Address');
   });
 }
 

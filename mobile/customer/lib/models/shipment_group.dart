@@ -131,7 +131,7 @@ class GroupPickup {
 }
 
 /// Drop-off stop for a group order.
-/// Matches API: address, lat, lng, notes, sequence, paymentMethod, farePaidBy, recipient (name, phone), deliveryCode, status, photos, routeDistanceM, routeDurationS
+/// Matches API: address, lat, lng, notes, sequence, cargoCategoryId, paymentMethod, farePaidBy, recipient (name, phone), deliveryCode, status, photos, routeDistanceM, routeDurationS
 class GroupStop {
   final String? id;
   final String address;
@@ -147,6 +147,7 @@ class GroupStop {
   final String? deliveryCode;
   final String? status;
   final List<String>? photos;
+  final String? cargoCategoryId;
 
   GroupStop({
     this.id,
@@ -163,6 +164,7 @@ class GroupStop {
     this.deliveryCode,
     this.status,
     this.photos,
+    this.cargoCategoryId,
   });
 
   factory GroupStop.fromJson(Map<String, dynamic> json) {
@@ -182,6 +184,7 @@ class GroupStop {
       deliveryCode: dropoff['deliveryCode'] as String?,
       status: json['status'] as String?,
       photos: (json['photos'] as List?)?.map((e) => e as String).toList(),
+      cargoCategoryId: dropoff['cargoCategoryId'] as String?,
     );
   }
 
@@ -195,11 +198,11 @@ class GroupStop {
       if (farePaidBy != null) 'farePaidBy': farePaidBy,
       if (recipient != null) 'recipient': recipient!.toJson(),
       if (deliveryCode != null) 'deliveryCode': deliveryCode,
+      if (cargoCategoryId != null) 'cargoCategoryId': cargoCategoryId,
     };
     return {
       if (id != null) 'id': id,
       'dropoff': dropoff,
-      'sequence': sequence,
       if (routeDistanceM != null) 'routeDistanceM': routeDistanceM,
       if (routeDurationS != null) 'routeDurationS': routeDurationS,
     };
@@ -220,6 +223,7 @@ class GroupStop {
     String? deliveryCode,
     String? status,
     List<String>? photos,
+    String? cargoCategoryId,
   }) {
     return GroupStop(
       id: id ?? this.id,
@@ -236,6 +240,7 @@ class GroupStop {
       deliveryCode: deliveryCode ?? this.deliveryCode,
       status: status ?? this.status,
       photos: photos ?? this.photos,
+      cargoCategoryId: cargoCategoryId ?? this.cargoCategoryId,
     );
   }
 
@@ -388,7 +393,10 @@ class ShipmentGroup {
   });
 
   factory ShipmentGroup.fromJson(Map<String, dynamic> json) {
-    final group = json['shipmentGroup'] ?? json;
+    final group = (json['group'] as Map<String, dynamic>?) ??
+        (json['shipmentGroup'] as Map<String, dynamic>?) ??
+        json;
+
     return ShipmentGroup(
       id: group['id'] as String,
       status: group['status'] as String,
@@ -400,8 +408,16 @@ class ShipmentGroup {
           .map((e) => GroupQuote.fromJson(e as Map<String, dynamic>))
           .toList(),
       acceptedPrice: group['acceptedPrice'] != null ? GroupQuote.fromJson(group['acceptedPrice'] as Map<String, dynamic>) : null,
-      createdAt: DateTime.parse(group['createdAt'] as String),
-      acceptedAt: group['acceptedAt'] != null ? DateTime.parse(group['acceptedAt'] as String) : null,
+      createdAt: group['createdAt'] != null
+          ? DateTime.parse(group['createdAt'] as String)
+          : (group['created_at'] != null
+              ? DateTime.parse(group['created_at'] as String)
+              : DateTime.now()),
+      acceptedAt: group['acceptedAt'] != null
+          ? DateTime.parse(group['acceptedAt'] as String)
+          : (group['accepted_at'] != null
+              ? DateTime.parse(group['accepted_at'] as String)
+              : null),
       trip: group['trip'] != null ? GroupTrip.fromJson(group['trip'] as Map<String, dynamic>) : null,
       timeline: (group['timeline'] as List? ?? [])
           .map((e) => GroupTimelineEntry.fromJson(e as Map<String, dynamic>))

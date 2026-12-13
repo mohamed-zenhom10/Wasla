@@ -55,12 +55,12 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     if (_group == null) return;
 
     try {
-      final preview = await _service.previewCancellation(
-        groupId: widget.groupId,
-        reason: 'Customer cancelled via app',
-      );
-      if (!mounted) return;
-
+      // Just check status locally first, or remove preview if not needed,
+      // but if I need to show fee info before the real cancel,
+      // I would need the backend to provide it via a separate endpoint if it exists
+      // OR just attempt to cancel and let it throw CANCEL_FEE if needed.
+      // Based on instructions: "Remove previewCancellation; no such backend endpoint exists."
+      // I will remove the _showCancellationDialog preview call.
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -71,30 +71,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             children: [
               const Text('Are you sure you want to cancel this group order?'),
               const SizedBox(height: 16),
-              if (preview.willBeCancelled) ...[
-                Text(
-                  'Cancellation fee: ${preview.cancellationFee}',
-                  style: AppTypography.bodyMd.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.accent,
-                  ),
-                ),
-                if (preview.penaltyAmount != null && preview.penaltyAmount!.isNotEmpty)
-                  Text(
-                    'Penalty: ${preview.penaltyAmount}',
-                    style: AppTypography.bodySm.copyWith(color: Colors.red),
-                  ),
-                if (preview.cancellationReason != null)
-                  Text(
-                    'Reason: ${preview.cancellationReason}',
-                    style: AppTypography.bodySm.copyWith(color: AppColors.gray),
-                  ),
-              ] else ...[
-                Text(
-                  'No cancellation fee will be charged.',
-                  style: AppTypography.bodyMd.copyWith(color: AppColors.darkGreen),
-                ),
-              ],
             ],
           ),
           actions: [
@@ -118,7 +94,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         final result = await _service.cancelGroup(
           groupId: widget.groupId,
           reason: 'Customer cancelled via app',
-          acceptFee: true,
+          acceptFee: false,
         );
         if (!mounted) return;
         if (result.success) {
@@ -127,6 +103,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             SnackBar(content: Text(result.message), backgroundColor: AppColors.darkGreen),
           );
         } else {
+          // This block might not be reached if CANCEL_FEE throws
           setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(result.message), backgroundColor: Colors.red),
@@ -134,7 +111,6 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         }
       } on ShipmentGroupException catch (e) {
         if (!mounted) return;
-        setState(() => _isLoading = false);
         if (e.code == 'CANCEL_FEE') {
           // Retry with explicit user confirmation for cancellation fee
           final acceptFeeRetry = await showDialog<bool>(
@@ -168,8 +144,11 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             } else {
               setState(() => _isLoading = false);
             }
+          } else {
+            setState(() => _isLoading = false);
           }
         } else {
+          setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(e.message), backgroundColor: Colors.red),
           );

@@ -1,5 +1,7 @@
 import '../models/shipment_group.dart';
+import '../models/shipment.dart';
 import 'auth_service.dart';
+import 'shipment_service.dart';
 
 /// Service for managing group shipment orders.
 /// All endpoints match the backend API contract exactly.
@@ -127,31 +129,65 @@ class ShipmentGroupService {
     return GroupTracking.fromJson(tracking as Map<String, dynamic>);
   }
 
-  /// Previews cancellation fee for a group order.
-  /// POST /shipment-groups/:id/cancel (with acceptFee: false)
-  /// Body: { reason, acceptFee: false }
-  /// Response: { willBeCancelled, cancellationFee, cancellationReason?, penaltyAmount? }
-  Future<CancellationPreview> previewCancellation({
+  /// Requests a driver for an accepted-price group order.
+  /// POST /shipment-groups/:id/request
+  Future<ShipmentGroup> requestDriver(String groupId) async {
+    final response = await _request('POST', '$_basePath/$groupId/request');
+    final group = response['group'] ?? response;
+    return ShipmentGroup.fromJson(group as Map<String, dynamic>);
+  }
+
+  /// Withdraws the accepted price for a group order.
+  /// POST /shipment-groups/:id/withdraw-price
+  Future<ShipmentGroup> withdrawPrice(String groupId) async {
+    final response = await _request('POST', '$_basePath/$groupId/withdraw-price');
+    final group = response['group'] ?? response;
+    return ShipmentGroup.fromJson(group as Map<String, dynamic>);
+  }
+
+  /// Updates group order details (e.g., helpersCount).
+  /// PATCH /shipment-groups/:id
+  Future<ShipmentGroup> updateGroup({
     required String groupId,
-    required String reason,
+    required Map<String, dynamic> body,
   }) async {
-    final body = {
-      'reason': reason,
-      'acceptFee': false,
+    final response = await _request('PATCH', '$_basePath/$groupId', body: body);
+    final group = response['group'] ?? response;
+    return ShipmentGroup.fromJson(group as Map<String, dynamic>);
+  }
+
+  /// Uploads a photo for a specific stop.
+  /// PUT /shipment-groups/:id/stops/:stopId/photos
+  /// Multipart: file (image)
+  /// Response: { photo: { id, url } }
+  Future<Map<String, String>> uploadStopPhoto({
+    required String groupId,
+    required String stopId,
+    required List<int> imageBytes,
+  }) async {
+    final uploadTimeout = const Duration(seconds: 60);
+    final response = await AuthService.apiRequest(
+      method: 'PUT',
+      endpoint: '$_basePath/$groupId/stops/$stopId/photos',
+      bytes: imageBytes,
+      contentType: 'image/jpeg',
+      timeout: uploadTimeout,
+    );
+    final photo = response['photo'] as Map<String, dynamic>;
+    return {
+      'photoId': photo['id'].toString(),
+      'url': photo['url'] as String,
     };
-    final response = await _request('POST', '$_basePath/$groupId/cancel', body: body);
-    return CancellationPreview.fromJson(response);
   }
 
   /// Cancels a group order.
   /// POST /shipment-groups/:id/cancel
-  /// Body: { reason, acceptFee: true }
+  /// Body: { reason, acceptFee: bool }
   /// Response: { success, message, group?, feeCharged? }
-  /// Throws ShipmentGroupException with code 'CANCEL_FEE' if fee applies and acceptFee=false
   Future<CancellationResult> cancelGroup({
     required String groupId,
     required String reason,
-    required bool acceptFee,
+    bool acceptFee = false,
   }) async {
     final body = {
       'reason': reason,
@@ -161,8 +197,6 @@ class ShipmentGroupService {
       final response = await _request('POST', '$_basePath/$groupId/cancel', body: body);
       return CancellationResult.fromJson(response);
     } on AuthenticatedApiException catch (e) {
-      // Re-throw with ShipmentGroupException wrapper to preserve error details
-      // AuthenticatedApiException has fields: code, message, field, statusCode, details
       throw ShipmentGroupException(
         code: e.code,
         message: e.message,
@@ -173,29 +207,6 @@ class ShipmentGroupService {
     }
   }
 
-  /// Uploads a photo for a specific stop.
-  /// POST /shipment-groups/:id/stops/:stopId/photos
-  /// Multipart: file (image)
-  /// Response: { photoId, url }
-  Future<Map<String, String>> uploadStopPhoto({
-    required String groupId,
-    required String stopId,
-    required List<int> imageBytes,
-  }) async {
-    final uploadTimeout = const Duration(seconds: 60);
-    final response = await AuthService.apiRequest(
-      method: 'POST',
-      endpoint: '$_basePath/$groupId/stops/$stopId/photos',
-      bytes: imageBytes,
-      contentType: 'image/jpeg',
-      timeout: uploadTimeout,
-    );
-    return {
-      'photoId': response['photoId'] as String,
-      'url': response['url'] as String,
-    };
-  }
-
   /// Deletes a stop photo.
   /// DELETE /shipment-groups/:id/stops/:stopId/photos/:photoId
   Future<void> deleteStopPhoto({
@@ -204,6 +215,27 @@ class ShipmentGroupService {
     required String photoId,
   }) async {
     await _request('DELETE', '$_basePath/$groupId/stops/$stopId/photos/$photoId');
+  }
+
+  /// Reorders stops for a group order.
+  /// PUT /shipment-groups/:id/order
+  /// Body: { stopIds: [String] } - ordered list of stop IDs
+  Future<void> reorderStops({
+    required String groupId,
+    required List<String> stopIds,
+  }) async {
+    final body = {'stopIds': stopIds};
+    await _request('PUT', '$_basePath/$groupId/order', body: body);
+  }
+
+  /// Gets cargo categories for group order stops.
+  /// Uses the same catalog endpoint as regular shipments.
+  /// GET /catalog
+  /// Response: { categories: [...] }
+  Future<List<ShipmentCargoCategory>> getCargoCategories() async {
+    final ShipmentService shipmentService = ShipmentService();
+    final catalog = await shipmentService.getCatalog();
+    return catalog.categories;
   }
 
   Future<Map<String, dynamic>> _request(

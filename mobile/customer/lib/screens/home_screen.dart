@@ -174,13 +174,15 @@ class HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => GroupPickupPage(
-          onComplete: (pickup) async {
+          onComplete: (data) async {
+            final pickup = data.$1;
+            final helpersCount = data.$2;
             // Step 1: Create the group order via API to get a groupId
             final service = ShipmentGroupService();
             try {
               final group = await service.createGroupOrder(
                 pickup: pickup,
-                helpersCount: 0, // Default helpers count from GroupPickupPage
+                helpersCount: helpersCount,
               );
               if (!mounted) return;
 
@@ -189,6 +191,8 @@ class HomeScreenState extends State<HomeScreen> {
                 MaterialPageRoute<void>(
                   builder: (_) => GroupStopsPage(
                     groupId: group.id,
+                    initialPickup: pickup,
+                    initialHelpersCount: helpersCount,
                     onComplete: (stops) async {
                       // Stops have been added to the group via API in GroupStopsPage
                       // Step 3: Navigate to GroupQuotesPage with the groupId
@@ -196,6 +200,20 @@ class HomeScreenState extends State<HomeScreen> {
                         MaterialPageRoute<void>(
                           builder: (_) => GroupQuotesPage(
                             groupId: group.id,
+                            onDriverRequested: () async {
+                              try {
+                                final service = ShipmentGroupService();
+                                await service.requestDriver(group.id);
+                                if (!mounted) return;
+                                Navigator.of(context).pop(); // Pop GroupQuotesPage
+                                Navigator.of(context).pop(); // Pop GroupStopsPage
+                              } catch (e) {
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Failed to request driver: $e')),
+                                );
+                              }
+                            },
                           ),
                         ),
                       );

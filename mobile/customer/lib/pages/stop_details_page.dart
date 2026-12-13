@@ -6,6 +6,7 @@ import 'package:image/image.dart' as image;
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:main/components/cargo_components.dart';
+import 'package:main/models/shipment.dart';
 import 'package:main/models/shipment_group.dart';
 import 'package:main/pages/location_picker_page.dart';
 import 'package:main/services/cargo_order_service.dart';
@@ -81,6 +82,12 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   final _notesController = TextEditingController();
   LatLng? _locationPoint;
 
+  // Cargo category
+  List<ShipmentCargoCategory> _cargoCategories = [];
+  String? _selectedCargoCategoryId;
+  bool _isLoadingCategories = true;
+  String? _categoriesError;
+
   // Photos
   final List<CargoPhotoDraft> _pendingPhotos = [];
   final List<String> _existingPhotoUrls = [];
@@ -97,14 +104,37 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   @override
   void initState() {
     super.initState();
+    _loadCargoCategories();
     if (widget.stop != null) {
       _populateFromStop(widget.stop!);
+    }
+  }
+
+  Future<void> _loadCargoCategories() async {
+    setState(() {
+      _isLoadingCategories = true;
+      _categoriesError = null;
+    });
+    try {
+      final categories = await _service.getCargoCategories();
+      if (!mounted) return;
+      setState(() {
+        _cargoCategories = categories;
+        _isLoadingCategories = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _categoriesError = e.toString();
+        _isLoadingCategories = false;
+      });
     }
   }
 
   void _populateFromStop(GroupStop stop) {
     _addressController.text = stop.address;
     _notesController.text = stop.notes ?? '';
+    _selectedCargoCategoryId = stop.cargoCategoryId;
 
     _locationPoint = LatLng(stop.latitude, stop.longitude);
 
@@ -300,6 +330,7 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
         notes: notes.isEmpty ? null : notes,
         sequence: widget.stop?.sequence ?? 1,
         photos: photoUrls,
+        cargoCategoryId: _selectedCargoCategoryId,
       );
 
       GroupStop savedStop;
@@ -405,6 +436,22 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
 
             const SizedBox(height: 24),
             CargoSectionLabel('Cargo Details'),
+
+            const SizedBox(height: 12),
+
+            // Cargo Category Selector
+            _CargoCategorySelector(
+              categories: _cargoCategories,
+              selectedCategoryId: _selectedCargoCategoryId,
+              isLoading: _isLoadingCategories,
+              error: _categoriesError,
+              onChanged: (value) {
+                setState(() {
+                  _selectedCargoCategoryId = value;
+                });
+              },
+              onRetry: _loadCargoCategories,
+            ),
 
             const SizedBox(height: 12),
 
@@ -691,6 +738,123 @@ class _LabeledInput extends StatelessWidget {
             ),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Cargo category selector widget for stop details page
+class _CargoCategorySelector extends StatelessWidget {
+  const _CargoCategorySelector({
+    required this.categories,
+    required this.selectedCategoryId,
+    required this.isLoading,
+    required this.error,
+    required this.onChanged,
+    required this.onRetry,
+  });
+
+  final List<ShipmentCargoCategory> categories;
+  final String? selectedCategoryId;
+  final bool isLoading;
+  final String? error;
+  final ValueChanged<String?> onChanged;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (error != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Cargo Category',
+            style: AppTypography.labelMd,
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.light,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: AppColors.accent),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Failed to load cargo categories',
+                  style: AppTypography.bodySm.copyWith(color: AppColors.accent),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: onRetry,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Cargo Category',
+          style: AppTypography.labelMd,
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: selectedCategoryId,
+          isExpanded: true,
+          decoration: InputDecoration(
+            hintText: 'Select cargo category',
+            filled: true,
+            fillColor: AppColors.light,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: BorderSide(color: AppColors.borderLight),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(color: AppColors.accent, width: 2),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              borderSide: const BorderSide(color: AppColors.accent),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          ),
+          items: categories.map((category) {
+            return DropdownMenuItem<String>(
+              value: category.id,
+              child: Text(category.displayName('en')),
+            );
+          }).toList(),
+          onChanged: onChanged,
+          validator: (value) {
+            if (value == null || value.isEmpty) {
+              return 'Please select a cargo category';
+            }
+            return null;
+          },
         ),
       ],
     );

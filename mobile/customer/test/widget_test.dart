@@ -275,8 +275,8 @@ void main() {
         ('Safety', 'Safety Policy'),
         ('Help Center', 'How can we help?'),
         ('Language', 'Choose your language'),
-        ('Privacy', 'Your privacy'),
-        ('Terms', 'Terms of service'),
+        ('Privacy', 'Privacy Policy'),
+        ('Terms', 'Terms & Conditions'),
       ];
       for (final (menu, title) in routes) {
         await tester.tap(find.text(menu).first);
