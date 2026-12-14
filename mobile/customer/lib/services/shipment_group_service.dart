@@ -9,13 +9,17 @@ class ShipmentGroupService {
   static const String _basePath = '/shipment-groups';
 
   /// Gets the current user's group orders.
-  /// GET /shipment-groups?page=:page
+  /// GET /shipment-groups?page=:page&status=:status
   /// Response: { groups: [...], page, hasMore }
-  Future<ShipmentGroupListPage> getMyGroups({int page = 1}) async {
+  Future<ShipmentGroupListPage> getMyGroups({int page = 1, String? status}) async {
+    final query = <String, String>{'page': page.toString()};
+    if (status != null) {
+      query['status'] = status;
+    }
     final response = await _request(
       'GET',
       _basePath,
-      query: {'page': page.toString()},
+      query: query,
     );
     return ShipmentGroupListPage.fromJson(response);
   }
@@ -215,6 +219,15 @@ class ShipmentGroupService {
     required String photoId,
   }) async {
     await _request('DELETE', '$_basePath/$groupId/stops/$stopId/photos/$photoId');
+  }
+
+  /// Deletes a group order draft.
+  /// DELETE /shipment-groups/:id
+  /// Only works for draft orders (not yet accepted/active).
+  Future<void> deleteGroup({
+    required String groupId,
+  }) async {
+    await _request('DELETE', '$_basePath/$groupId');
   }
 
   /// Reorders stops for a group order.

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:main/components/app_page_header.dart';
 import 'package:main/models/shipment_group.dart';
 import 'package:main/services/language_service.dart';
 import 'package:main/services/shipment_group_service.dart';
@@ -51,148 +50,22 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     }
   }
 
-  Future<void> _showCancellationDialog() async {
-    if (_group == null) return;
-
-    try {
-      // Just check status locally first, or remove preview if not needed,
-      // but if I need to show fee info before the real cancel,
-      // I would need the backend to provide it via a separate endpoint if it exists
-      // OR just attempt to cancel and let it throw CANCEL_FEE if needed.
-      // Based on instructions: "Remove previewCancellation; no such backend endpoint exists."
-      // I will remove the _showCancellationDialog preview call.
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Cancel Group Order'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Are you sure you want to cancel this group order?'),
-              const SizedBox(height: 16),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Keep Order'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              child: const Text('Confirm Cancellation', style: TextStyle(color: Colors.white)),
-            ),
-          ],
-        ),
-      );
-
-      if (confirmed != true) return;
-
-      setState(() => _isLoading = true);
-      try {
-        final result = await _service.cancelGroup(
-          groupId: widget.groupId,
-          reason: 'Customer cancelled via app',
-          acceptFee: false,
-        );
-        if (!mounted) return;
-        if (result.success) {
-          _loadGroup();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(result.message), backgroundColor: AppColors.darkGreen),
-          );
-        } else {
-          // This block might not be reached if CANCEL_FEE throws
-          setState(() => _isLoading = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(result.message), backgroundColor: Colors.red),
-          );
-        }
-      } on ShipmentGroupException catch (e) {
-        if (!mounted) return;
-        if (e.code == 'CANCEL_FEE') {
-          // Retry with explicit user confirmation for cancellation fee
-          final acceptFeeRetry = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('Cancellation Fee Required'),
-              content: Text(e.message),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('No, Keep Order'),
-                ),
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                  child: const Text('Accept Fee & Cancel', style: TextStyle(color: Colors.white)),
-                ),
-              ],
-            ),
-          );
-          if (acceptFeeRetry == true) {
-            setState(() => _isLoading = true);
-            final retryResult = await _service.cancelGroup(
-              groupId: widget.groupId,
-              reason: 'Customer cancelled via app (fee accepted)',
-              acceptFee: true,
-            );
-            if (!mounted) return;
-            if (retryResult.success) {
-              _loadGroup();
-            } else {
-              setState(() => _isLoading = false);
-            }
-          } else {
-            setState(() => _isLoading = false);
-          }
-        } else {
-          setState(() => _isLoading = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.message), backgroundColor: Colors.red),
-          );
-        }
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to cancel: $e'), backgroundColor: Colors.red),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final isArabic = LanguageService.isArabic;
 
     return Scaffold(
       backgroundColor: AppColors.white,
+      appBar: AppBar(
+        backgroundColor: AppColors.white,
+        foregroundColor: AppColors.darkGreen,
+        elevation: 0,
+        leading: const BackButton(),
+        title: const Text('Group Order Details'),
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            AppPageHeader(
-              title: 'Group Order Details',
-              trailing: _group?.isCancellable == true
-                  ? TextButton(
-                      onPressed: _showCancellationDialog,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: Text(
-                        'Cancel',
-                        style: AppTypography.bodyMd.copyWith(
-                          color: Colors.red,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    )
-                  : null,
-            ),
             Expanded(
               child: _buildBody(isArabic),
             ),
@@ -223,6 +96,7 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         icon: Icons.local_shipping_outlined,
         title: isArabic ? 'الطلب غير موجود' : 'Order not found',
         message: isArabic ? 'لم يتم العثور على هذا الطلب' : 'This order could not be found',
+        onRetry: _loadGroup,
       );
     }
 
@@ -733,9 +607,9 @@ class _TimelineRow extends StatelessWidget {
                     style: AppTypography.bodySm.copyWith(color: AppColors.gray),
                   ),
                 Text(
-                    'By: ${entry.by}',
-                    style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
-                  ),
+                  'By: ${entry.by}',
+                  style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
+                ),
                 Text(
                   _formatDateTime(entry.at),
                   style: AppTypography.bodyXs.copyWith(color: AppColors.gray),

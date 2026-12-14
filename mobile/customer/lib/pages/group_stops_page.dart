@@ -14,6 +14,8 @@ class GroupStopsPage extends StatefulWidget {
     this.initialStops = const [],
     this.initialPickup,
     this.initialHelpersCount = 0,
+    this.paymentMethod,
+    this.farePaidBy,
   });
 
   final String groupId;
@@ -21,6 +23,8 @@ class GroupStopsPage extends StatefulWidget {
   final List<GroupStop> initialStops;
   final GroupPickup? initialPickup;
   final int initialHelpersCount;
+  final String? paymentMethod;
+  final String? farePaidBy;
 
   @override
   State<GroupStopsPage> createState() => _GroupStopsPageState();
@@ -81,6 +85,8 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
           groupId: widget.groupId,
           isEditing: false,
           onSave: (stop) => stop,
+          paymentMethod: widget.paymentMethod,
+          farePaidBy: widget.farePaidBy,
         ),
       ),
     );
@@ -100,6 +106,8 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
           stop: stop,
           isEditing: true,
           onSave: (stop) => stop,
+          paymentMethod: widget.paymentMethod,
+          farePaidBy: widget.farePaidBy,
         ),
       ),
     );

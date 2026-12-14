@@ -140,6 +140,7 @@ class TripStatusStyle {
   TripStatusStyle._();
 
   static const Map<String, String> labels = <String, String>{
+    // Shipment/Group order statuses
     'active': 'Active',
     'draft': 'Draft',
     'searching_driver': 'Searching driver',
@@ -147,15 +148,17 @@ class TripStatusStyle {
     'in_progress': 'In Progress',
     'delivered': 'Delivered',
     'cancelled': 'Cancelled',
+    'loaded': 'Cargo Loaded',
+    // Trip statuses (more granular)
     'assigned': 'Driver Assigned',
     'heading_to_pickup': 'Heading to Pickup',
     'arrived_at_pickup': 'Arrived at Pickup',
-    'loaded': 'Cargo Loaded',
     'heading_to_dropoff': 'Heading to Drop-off',
     'arrived_at_dropoff': 'Arrived at Drop-off',
   };
 
   static const Map<String, Color> colors = <String, Color>{
+    // Shipment/Group order statuses
     'active': AppColors.darkGreen,
     'draft': AppColors.gray,
     'searching_driver': AppColors.accent,
@@ -163,10 +166,11 @@ class TripStatusStyle {
     'in_progress': AppColors.accent,
     'delivered': AppColors.success,
     'cancelled': AppColors.gray,
+    'loaded': AppColors.accent,
+    // Trip statuses (more granular)
     'assigned': AppColors.darkGreen,
     'heading_to_pickup': AppColors.accent,
     'arrived_at_pickup': AppColors.accent,
-    'loaded': AppColors.accent,
     'heading_to_dropoff': AppColors.accent,
     'arrived_at_dropoff': AppColors.accent,
   };

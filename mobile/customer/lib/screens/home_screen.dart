@@ -177,6 +177,8 @@ class HomeScreenState extends State<HomeScreen> {
           onComplete: (data) async {
             final pickup = data.$1;
             final helpersCount = data.$2;
+            final paymentMethod = data.$3;
+            final farePaidBy = data.$4;
             // Step 1: Create the group order via API to get a groupId
             final service = ShipmentGroupService();
             try {
@@ -193,6 +195,8 @@ class HomeScreenState extends State<HomeScreen> {
                     groupId: group.id,
                     initialPickup: pickup,
                     initialHelpersCount: helpersCount,
+                    paymentMethod: paymentMethod,
+                    farePaidBy: farePaidBy,
                     onComplete: (stops) async {
                       // Stops have been added to the group via API in GroupStopsPage
                       // Step 3: Navigate to GroupQuotesPage with the groupId

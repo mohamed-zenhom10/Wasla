@@ -131,13 +131,18 @@ class GroupPickup {
 }
 
 /// Drop-off stop for a group order.
-/// Matches API: address, lat, lng, notes, sequence, cargoCategoryId, paymentMethod, farePaidBy, recipient (name, phone), deliveryCode, status, photos, routeDistanceM, routeDurationS
+/// Matches API: address, lat, lng, notes, sequence, cargoCategoryId, sizeOptionId, cargoDescription, itemCount, isFragile, weightKg, paymentMethod, farePaidBy, recipient (name, phone), deliveryCode, status, photos, routeDistanceM, routeDurationS
 class GroupStop {
   final String? id;
   final String address;
   final double latitude;
   final double longitude;
   final String? notes;
+  final String? cargoDescription;
+  final int? itemCount;
+  final String? sizeOptionId;
+  final bool? isFragile;
+  final double? weightKg;
   final int sequence;
   final String? routeDistanceM;
   final String? routeDurationS;
@@ -155,6 +160,11 @@ class GroupStop {
     required this.latitude,
     required this.longitude,
     this.notes,
+    this.cargoDescription,
+    this.itemCount,
+    this.sizeOptionId,
+    this.isFragile,
+    this.weightKg,
     required this.sequence,
     this.routeDistanceM,
     this.routeDurationS,
@@ -175,16 +185,26 @@ class GroupStop {
       latitude: (dropoff['lat'] as num?)?.toDouble() ?? (dropoff['latitude'] as num?)?.toDouble() ?? 0.0,
       longitude: (dropoff['lng'] as num?)?.toDouble() ?? (dropoff['longitude'] as num?)?.toDouble() ?? 0.0,
       notes: dropoff['notes'] as String?,
+      cargoDescription: json['cargoDescription'] as String? ?? dropoff['cargoDescription'] as String?,
+      itemCount: (json['itemCount'] as num?)?.toInt() ?? (dropoff['itemCount'] as num?)?.toInt(),
+      sizeOptionId: json['sizeOptionId'] as String? ?? dropoff['sizeOptionId'] as String?,
+      isFragile: json['isFragile'] as bool? ?? dropoff['isFragile'] as bool?,
+      weightKg: (json['weightKg'] as num?)?.toDouble() ?? (dropoff['weightKg'] as num?)?.toDouble(),
       sequence: json['sequence'] as int? ?? json['order'] as int? ?? 1,
       routeDistanceM: json['routeDistanceM'] as String?,
       routeDurationS: json['routeDurationS'] as String?,
-      paymentMethod: dropoff['paymentMethod'] as String?,
-      farePaidBy: dropoff['farePaidBy'] as String?,
-      recipient: dropoff['recipient'] != null ? GroupRecipient.fromJson(dropoff['recipient'] as Map<String, dynamic>) : null,
+      // Backend sends these at root level (per shipmentFields in shipments.js and STOP_KEYS in groups.js)
+      paymentMethod: json['paymentMethod'] as String? ?? dropoff['paymentMethod'] as String?,
+      farePaidBy: json['farePaidBy'] as String? ?? dropoff['farePaidBy'] as String?,
+      recipient: json['recipient'] != null
+          ? GroupRecipient.fromJson(json['recipient'] as Map<String, dynamic>)
+          : (dropoff['recipient'] != null
+              ? GroupRecipient.fromJson(dropoff['recipient'] as Map<String, dynamic>)
+              : null),
       deliveryCode: dropoff['deliveryCode'] as String?,
       status: json['status'] as String?,
       photos: (json['photos'] as List?)?.map((e) => e as String).toList(),
-      cargoCategoryId: dropoff['cargoCategoryId'] as String?,
+      cargoCategoryId: json['cargoCategoryId'] as String? ?? dropoff['cargoCategoryId'] as String?,
     );
   }
 
@@ -194,18 +214,25 @@ class GroupStop {
       'lat': latitude,
       'lng': longitude,
       if (notes != null) 'notes': notes,
-      if (paymentMethod != null) 'paymentMethod': paymentMethod,
-      if (farePaidBy != null) 'farePaidBy': farePaidBy,
-      if (recipient != null) 'recipient': recipient!.toJson(),
-      if (deliveryCode != null) 'deliveryCode': deliveryCode,
-      if (cargoCategoryId != null) 'cargoCategoryId': cargoCategoryId,
     };
-    return {
+    final Map<String, dynamic> json = {
       if (id != null) 'id': id,
       'dropoff': dropoff,
       if (routeDistanceM != null) 'routeDistanceM': routeDistanceM,
       if (routeDurationS != null) 'routeDurationS': routeDurationS,
     };
+    // Backend expects these fields at root level (per shipmentFields in shipments.js and STOP_KEYS in groups.js)
+    if (cargoCategoryId != null) json['cargoCategoryId'] = cargoCategoryId;
+    if (sizeOptionId != null) json['sizeOptionId'] = sizeOptionId;
+    if (cargoDescription != null) json['cargoDescription'] = cargoDescription;
+    if (itemCount != null) json['itemCount'] = itemCount;
+    if (isFragile != null) json['isFragile'] = isFragile;
+    if (weightKg != null) json['weightKg'] = weightKg;
+    if (paymentMethod != null) json['paymentMethod'] = paymentMethod;
+    if (farePaidBy != null) json['farePaidBy'] = farePaidBy;
+    // recipient field is not supported by backend (INVALID_INPUT: recipient is not a known field)
+    // deliveryCode is not in STOP_KEYS, keep it out for now
+    return json;
   }
 
   GroupStop copyWith({
@@ -214,6 +241,11 @@ class GroupStop {
     double? latitude,
     double? longitude,
     String? notes,
+    String? cargoDescription,
+    int? itemCount,
+    String? sizeOptionId,
+    bool? isFragile,
+    double? weightKg,
     int? sequence,
     String? routeDistanceM,
     String? routeDurationS,
@@ -231,6 +263,11 @@ class GroupStop {
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       notes: notes ?? this.notes,
+      cargoDescription: cargoDescription ?? this.cargoDescription,
+      itemCount: itemCount ?? this.itemCount,
+      sizeOptionId: sizeOptionId ?? this.sizeOptionId,
+      isFragile: isFragile ?? this.isFragile,
+      weightKg: weightKg ?? this.weightKg,
       sequence: sequence ?? this.sequence,
       routeDistanceM: routeDistanceM ?? this.routeDistanceM,
       routeDurationS: routeDurationS ?? this.routeDurationS,

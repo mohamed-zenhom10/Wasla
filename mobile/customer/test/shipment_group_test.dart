@@ -651,6 +651,119 @@ void main() {
     expect(json.containsKey('sequence'), isFalse);
     expect(json['dropoff']['address'], 'Test Address');
   });
+
+  test('GroupStop.toJson places cargoCategoryId at root level', () {
+    final stop = GroupStop(
+      id: 'S1',
+      address: 'Test Address',
+      latitude: 30.0,
+      longitude: 31.0,
+      sequence: 1,
+      cargoCategoryId: 'CAT123',
+      paymentMethod: 'cash',
+      farePaidBy: 'sender',
+      recipient: GroupRecipient(name: 'John', phone: '+20100000000'),
+    );
+
+    final json = stop.toJson();
+
+    // Verify root-level fields (backend expects these at root per shipmentFields)
+    expect(json.containsKey('sequence'), isFalse);
+    expect(json['cargoCategoryId'], 'CAT123');
+    expect(json['paymentMethod'], 'cash');
+    expect(json['farePaidBy'], 'sender');
+    // recipient is not a known field in backend (INVALID_INPUT error), so it should NOT be in JSON
+    expect(json.containsKey('recipient'), isFalse);
+    // Verify dropoff only contains location fields
+    expect(json['dropoff']['address'], 'Test Address');
+    expect(json['dropoff']['lat'], 30.0);
+    expect(json['dropoff']['lng'], 31.0);
+    expect(json['dropoff'].containsKey('cargoCategoryId'), isFalse);
+    expect(json['dropoff'].containsKey('paymentMethod'), isFalse);
+    expect(json['dropoff'].containsKey('farePaidBy'), isFalse);
+    expect(json['dropoff'].containsKey('recipient'), isFalse);
+  });
+
+  test('GroupStop.toJson places cargoDescription at root level', () {
+    final stop = GroupStop(
+      id: 'S1',
+      address: 'Test Address',
+      latitude: 30.0,
+      longitude: 31.0,
+      sequence: 1,
+      cargoCategoryId: 'CAT123',
+      cargoDescription: 'Fragile electronics - handle with care',
+      paymentMethod: 'cash',
+      farePaidBy: 'sender',
+      recipient: GroupRecipient(name: 'John', phone: '+20100000000'),
+    );
+
+    final json = stop.toJson();
+
+    // Verify root-level fields including cargoDescription
+    expect(json.containsKey('sequence'), isFalse);
+    expect(json['cargoCategoryId'], 'CAT123');
+    expect(json['cargoDescription'], 'Fragile electronics - handle with care');
+    expect(json['paymentMethod'], 'cash');
+    expect(json['farePaidBy'], 'sender');
+    // recipient is not a known field in backend (INVALID_INPUT error), so it should NOT be in JSON
+    expect(json.containsKey('recipient'), isFalse);
+    // Verify dropoff only contains location fields and notes
+    expect(json['dropoff']['address'], 'Test Address');
+    expect(json['dropoff']['lat'], 30.0);
+    expect(json['dropoff']['lng'], 31.0);
+    expect(json['dropoff'].containsKey('cargoCategoryId'), isFalse);
+    expect(json['dropoff'].containsKey('cargoDescription'), isFalse);
+    expect(json['dropoff'].containsKey('paymentMethod'), isFalse);
+    expect(json['dropoff'].containsKey('farePaidBy'), isFalse);
+    expect(json['dropoff'].containsKey('recipient'), isFalse);
+  });
+
+  test('GroupStop.fromJson reads cargoDescription from root with dropoff fallback', () {
+    // Test root level cargoDescription
+    final jsonRoot = {
+      'id': 'S1',
+      'dropoff': {
+        'address': 'Test Address',
+        'lat': 30.0,
+        'lng': 31.0,
+      },
+      'cargoDescription': 'Root level description',
+      'sequence': 1,
+    };
+    final stopRoot = GroupStop.fromJson(jsonRoot);
+    expect(stopRoot.cargoDescription, 'Root level description');
+
+    // Test dropoff fallback for cargoDescription
+    final jsonDropoff = {
+      'id': 'S2',
+      'dropoff': {
+        'address': 'Test Address 2',
+        'lat': 30.1,
+        'lng': 31.1,
+        'cargoDescription': 'Dropoff level description',
+      },
+      'sequence': 2,
+    };
+    final stopDropoff = GroupStop.fromJson(jsonDropoff);
+    expect(stopDropoff.cargoDescription, 'Dropoff level description');
+  });
+
+  test('GroupStop.copyWith updates cargoDescription', () {
+    final original = GroupStop(
+      id: 'S1',
+      address: 'Original',
+      latitude: 30.0,
+      longitude: 31.0,
+      sequence: 1,
+      cargoDescription: 'Original description',
+    );
+
+    final updated = original.copyWith(cargoDescription: 'Updated description');
+
+    expect(updated.cargoDescription, 'Updated description');
+    expect(updated.address, 'Original');
+  });
 }
 
 http.Response _response(Map<String, dynamic> body, {int statusCode = 200}) =>

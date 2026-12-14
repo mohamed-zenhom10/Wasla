@@ -79,7 +79,7 @@ class _YourActivityPageState extends State<YourActivityPage> {
         status: _status,
         page: shipmentPage,
       );
-      final groupResult = await _groupService.getMyGroups(page: groupPage);
+      final groupResult = await _groupService.getMyGroups(page: groupPage, status: _status);
       if (!mounted) return;
       setState(() {
         _shipments = reset ? shipmentResult.shipments : [..._shipments, ...shipmentResult.shipments];
