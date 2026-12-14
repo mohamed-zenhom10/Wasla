@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:main/models/notification.dart';
 import 'package:main/pages/rating_page.dart';
 import 'package:main/pages/tracking_screen.dart';
+import 'package:main/pages/group_details_page.dart';
 import 'package:main/routing/app_route.dart';
 import 'package:main/services/notification_service.dart';
 import 'package:main/theme/app_theme.dart';
@@ -104,10 +105,26 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (!mounted) return;
 
     final data = item.data;
+    final groupId = data['groupId']?.toString();
     final shipmentId = data['shipmentId']?.toString() ?? data['id']?.toString();
 
     // Navigation logic based on notification type and data
-    if (shipmentId != null) {
+    if (groupId != null && groupId.isNotEmpty) {
+      if (item.type.contains('review') || item.type.contains('rating')) {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                RatingPage(shipmentId: '', groupId: groupId, isGroup: true),
+          ),
+        );
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GroupDetailsPage(groupId: groupId),
+          ),
+        );
+      }
+    } else if (shipmentId != null) {
       if (item.type.contains('review') || item.type.contains('rating')) {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -139,7 +156,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
           if (_isLoading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator(color: AppColors.accent)),
+              child: Center(
+                child: CircularProgressIndicator(color: AppColors.accent),
+              ),
             )
           else if (showError)
             Padding(
@@ -204,43 +223,50 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     child: SizedBox(
                       height: constraints.maxHeight,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 32,
+                          horizontal: 24,
+                        ),
                         child: Center(child: _buildError()),
                       ),
                     ),
                   )
                 : showEmpty
-                    ? SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        child: SizedBox(
-                          height: constraints.maxHeight,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-                            child: Center(child: _buildEmpty()),
-                          ),
+                ? SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: constraints.maxHeight,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 32,
+                          horizontal: 24,
                         ),
-                      )
-                    : ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        itemCount: _notifications.length + (_hasMore ? 1 : 0),
-                        separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-                        itemBuilder: (context, index) {
-                          if (index == _notifications.length) {
-                            _load();
-                            return const Padding(
-                              padding: EdgeInsets.all(16.0),
-                              child: Center(child: CircularProgressIndicator()),
-                            );
-                          }
+                        child: Center(child: _buildEmpty()),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    itemCount: _notifications.length + (_hasMore ? 1 : 0),
+                    separatorBuilder: (_, _) =>
+                        const Divider(height: 1, indent: 72),
+                    itemBuilder: (context, index) {
+                      if (index == _notifications.length) {
+                        _load();
+                        return const Padding(
+                          padding: EdgeInsets.all(16.0),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
 
-                          final item = _notifications[index];
-                          return _NotificationTile(
-                            item: item,
-                            onTap: () => _handleNotificationTap(item),
-                          );
-                        },
+                      final item = _notifications[index];
+                      return _NotificationTile(
+                        item: item,
+                        onTap: () => _handleNotificationTap(item),
                       );
+                    },
+                  );
           },
         ),
       ),
@@ -309,7 +335,9 @@ class _NotificationTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        color: item.read ? Colors.transparent : AppColors.accent.withValues(alpha: 0.05),
+        color: item.read
+            ? Colors.transparent
+            : AppColors.accent.withValues(alpha: 0.05),
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,7 +365,9 @@ class _NotificationTile extends StatelessWidget {
                         child: Text(
                           item.title,
                           style: AppTypography.labelMd.copyWith(
-                            fontWeight: item.read ? FontWeight.w500 : FontWeight.w700,
+                            fontWeight: item.read
+                                ? FontWeight.w500
+                                : FontWeight.w700,
                           ),
                         ),
                       ),
@@ -374,9 +404,15 @@ class _NotificationTile extends StatelessWidget {
   }
 
   IconData _iconForType(String type) {
-    if (type.contains('shipment')) return Icons.local_shipping_outlined;
-    if (type.contains('payment') || type.contains('wallet')) return Icons.account_balance_wallet_outlined;
-    if (type.contains('review') || type.contains('rating')) return Icons.star_outline;
+    if (type.contains('shipment')) {
+      return Icons.local_shipping_outlined;
+    }
+    if (type.contains('payment') || type.contains('wallet')) {
+      return Icons.account_balance_wallet_outlined;
+    }
+    if (type.contains('review') || type.contains('rating')) {
+      return Icons.star_outline;
+    }
     return Icons.notifications_none;
   }
 

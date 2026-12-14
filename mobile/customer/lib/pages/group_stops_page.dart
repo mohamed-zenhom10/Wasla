@@ -79,14 +79,15 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
   }
 
   Future<void> _addStop() async {
+    if (_stops.length >= 5) return;
     final result = await Navigator.of(context).push<GroupStop>(
       MaterialPageRoute(
         builder: (_) => StopDetailsPage(
           groupId: widget.groupId,
           isEditing: false,
-          onSave: (stop) => stop,
-          paymentMethod: widget.paymentMethod,
-          farePaidBy: widget.farePaidBy,
+          onSave: (stop) => Navigator.of(context).pop(stop),
+          paymentMethod: widget.paymentMethod ?? 'cash',
+          farePaidBy: widget.farePaidBy ?? 'sender',
         ),
       ),
     );
@@ -105,9 +106,9 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
           groupId: widget.groupId,
           stop: stop,
           isEditing: true,
-          onSave: (stop) => stop,
-          paymentMethod: widget.paymentMethod,
-          farePaidBy: widget.farePaidBy,
+          onSave: (updatedStop) => Navigator.of(context).pop(updatedStop),
+          paymentMethod: widget.paymentMethod ?? 'cash',
+          farePaidBy: widget.farePaidBy ?? 'sender',
         ),
       ),
     );
@@ -120,21 +121,43 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
 
   Future<void> _removeStop(int index) async {
     final stop = _stops[index];
+    if (stop.id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel this stop?'),
+        content: const Text(
+          'This removes the stop from the draft group order. You can add another stop before requesting quotes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep stop'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel stop'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     try {
-      await _service.deleteStop(groupId: widget.groupId, stopId: stop.id!);
+      final group = await _service.deleteStop(
+        groupId: widget.groupId,
+        stopId: stop.id!,
+      );
       if (!mounted) return;
       setState(() {
-        _stops.removeAt(index);
-        // Re-sequence remaining stops using sequence field
-        for (int i = 0; i < _stops.length; i++) {
-          _stops[i] = _stops[i].copyWith(sequence: i + 1);
-        }
+        _stops = group.stops;
       });
     } catch (e) {
       if (!mounted) return;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to remove stop: ${_getErrorMessage(e)}')),
+          SnackBar(
+            content: Text('Failed to remove stop: ${_getErrorMessage(e)}'),
+          ),
         );
       }
     }
@@ -155,16 +178,19 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
     // Persist the new order to the server using the dedicated reorder endpoint
     try {
       final stopIds = newStops.map((s) => s.id!).toList();
-      await _service.reorderStops(
+      final group = await _service.reorderStops(
         groupId: widget.groupId,
         stopIds: stopIds,
       );
+      if (mounted) setState(() => _stops = group.stops);
     } catch (e) {
       if (!mounted) return;
       // Revert on failure - reload from server
       _loadStops();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to reorder stops: ${_getErrorMessage(e)}')),
+        SnackBar(
+          content: Text('Failed to reorder stops: ${_getErrorMessage(e)}'),
+        ),
       );
     }
   }
@@ -224,9 +250,7 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     if (_error != null) {
@@ -236,10 +260,7 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
           children: [
             const Icon(Icons.error_outline, size: 48, color: Colors.red),
             const SizedBox(height: 16),
-            Text(
-              'Failed to load group',
-              style: AppTypography.headingSm,
-            ),
+            Text('Failed to load group', style: AppTypography.headingSm),
             const SizedBox(height: 8),
             Text(
               _error!,
@@ -247,11 +268,7 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            MainButton(
-              text: 'Retry',
-              onPressed: _retryLoad,
-              borderRadius: 8,
-            ),
+            MainButton(text: 'Retry', onPressed: _retryLoad, borderRadius: 8),
           ],
         ),
       );
@@ -268,10 +285,7 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
         // Stops section header
         Row(
           children: [
-            Text(
-              'Stops',
-              style: AppTypography.headingSm,
-            ),
+            Text('Stops', style: AppTypography.headingSm),
             const Spacer(),
             Text(
               '${_stops.length} / 5',
@@ -303,10 +317,7 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
                   onEdit: () => _editStop(i),
                   onRemove: () => _removeStop(i),
                 ),
-              _AddStopCard(
-                key: const ValueKey('add_stop'),
-                onTap: _addStop,
-              ),
+              _AddStopCard(key: const ValueKey('add_stop'), onTap: _addStop),
             ],
           ),
       ],
@@ -390,7 +401,9 @@ class _StopCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       stop.notes!,
-                      style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.gray,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -465,11 +478,7 @@ class _AddStopCard extends StatelessWidget {
                 color: AppColors.accent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                Icons.add,
-                color: AppColors.accent,
-                size: 20,
-              ),
+              child: const Icon(Icons.add, color: AppColors.accent, size: 20),
             ),
             const SizedBox(width: 12),
             Text(
@@ -487,10 +496,7 @@ class _AddStopCard extends StatelessWidget {
 }
 
 class _PickupInfoCard extends StatelessWidget {
-  const _PickupInfoCard({
-    required this.pickup,
-    required this.helpersCount,
-  });
+  const _PickupInfoCard({required this.pickup, required this.helpersCount});
 
   final GroupPickup pickup;
   final int helpersCount;
@@ -526,7 +532,9 @@ class _PickupInfoCard extends StatelessWidget {
                     children: [
                       Text(
                         'Pickup Location',
-                        style: AppTypography.labelMd.copyWith(color: AppColors.gray),
+                        style: AppTypography.labelMd.copyWith(
+                          color: AppColors.gray,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -549,7 +557,9 @@ class _PickupInfoCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       pickup.notes!,
-                      style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.gray,
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -627,11 +637,7 @@ class _EmptyStopsState extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            MainButton(
-              text: 'Add Stop',
-              onPressed: onAddStop,
-              borderRadius: 8,
-            ),
+            MainButton(text: 'Add Stop', onPressed: onAddStop, borderRadius: 8),
           ],
         ),
       ),

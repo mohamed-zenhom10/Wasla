@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/services.dart' show SystemNavigator;
 
 import 'package:flutter/material.dart';
@@ -179,6 +180,8 @@ class HomeScreenState extends State<HomeScreen> {
             final helpersCount = data.$2;
             final paymentMethod = data.$3;
             final farePaidBy = data.$4;
+            final pickupType = data.$5;
+            final pickupAt = data.$6;
             // Step 1: Create the group order via API to get a groupId
             final service = ShipmentGroupService();
             try {
@@ -204,18 +207,12 @@ class HomeScreenState extends State<HomeScreen> {
                         MaterialPageRoute<void>(
                           builder: (_) => GroupQuotesPage(
                             groupId: group.id,
-                            onDriverRequested: () async {
-                              try {
-                                final service = ShipmentGroupService();
-                                await service.requestDriver(group.id);
-                                if (!mounted) return;
-                                Navigator.of(context).pop(); // Pop GroupQuotesPage
-                                Navigator.of(context).pop(); // Pop GroupStopsPage
-                              } catch (e) {
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Failed to request driver: $e')),
-                                );
+                            pickupType: pickupType,
+                            pickupAt: pickupAt,
+                            onDriverRequested: () {
+                              if (mounted) {
+                                Navigator.of(context)
+                                    .popUntil((route) => route.isFirst);
                               }
                             },
                           ),
@@ -439,10 +436,8 @@ class HomeScreenState extends State<HomeScreen> {
                 child: TextButton.icon(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => LocationPickerPage(
-                        title: 'Map view',
-                        viewOnly: true,
-                      ),
+                      builder: (_) =>
+                          LocationPickerPage(title: 'Map view', viewOnly: true),
                     ),
                   ),
                   icon: const Icon(Icons.map_outlined, size: 18),

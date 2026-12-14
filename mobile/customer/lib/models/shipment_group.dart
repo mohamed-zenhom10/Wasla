@@ -7,7 +7,7 @@ class ShipmentGroupException implements Exception {
   final int? statusCode;
   final Map<String, dynamic>? details;
 
-  ShipmentGroupException({
+  const ShipmentGroupException({
     required this.code,
     required this.message,
     this.field,
@@ -15,7 +15,10 @@ class ShipmentGroupException implements Exception {
     this.details,
   });
 
-  factory ShipmentGroupException.fromJson(Map<String, dynamic> json, {int? statusCode}) {
+  factory ShipmentGroupException.fromJson(
+    Map<String, dynamic> json, {
+    int? statusCode,
+  }) {
     final error = json['error'] ?? json;
     return ShipmentGroupException(
       code: error['code'] as String? ?? 'UNKNOWN_ERROR',
@@ -27,7 +30,8 @@ class ShipmentGroupException implements Exception {
   }
 
   @override
-  String toString() => 'ShipmentGroupException(code: $code, message: $message, field: $field, statusCode: $statusCode)';
+  String toString() =>
+      'ShipmentGroupException(code: $code, message: $message, field: $field, statusCode: $statusCode)';
 }
 
 /// Paginated list of group orders for the customer.
@@ -59,35 +63,34 @@ class ShipmentGroupListItem {
   final String status;
   final String? pickupAddress;
   final int? stopsCount;
-  final String? totalAmount;
+  final DateTime? pickupWindowStart;
+  final String? vehicleTypeId;
+  final String? customerAmount;
   final DateTime? createdAt;
-  final String? nextStop;
-  final String? driverName;
-  final String? driverPhone;
 
   ShipmentGroupListItem({
     required this.id,
     required this.status,
     this.pickupAddress,
     this.stopsCount,
-    this.totalAmount,
+    this.pickupWindowStart,
+    this.vehicleTypeId,
+    this.customerAmount,
     this.createdAt,
-    this.nextStop,
-    this.driverName,
-    this.driverPhone,
   });
 
   factory ShipmentGroupListItem.fromJson(Map<String, dynamic> json) {
     return ShipmentGroupListItem(
-      id: json['id'] as String,
-      status: json['status'] as String,
+      id: json['id'].toString(),
+      status: json['status']?.toString() ?? 'draft',
       pickupAddress: json['pickupAddress'] as String?,
-      stopsCount: json['stopsCount'] as int?,
-      totalAmount: json['totalAmount'] as String?,
-      createdAt: json['createdAt'] != null ? DateTime.parse(json['createdAt'] as String) : null,
-      nextStop: json['nextStop'] as String?,
-      driverName: json['driverName'] as String?,
-      driverPhone: json['driverPhone'] as String?,
+      stopsCount: (json['stopsCount'] as num?)?.toInt(),
+      pickupWindowStart: DateTime.tryParse(
+        json['pickupWindowStart']?.toString() ?? '',
+      ),
+      vehicleTypeId: json['vehicleTypeId']?.toString(),
+      customerAmount: json['customerAmount']?.toString(),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
     );
   }
 }
@@ -112,8 +115,14 @@ class GroupPickup {
   factory GroupPickup.fromJson(Map<String, dynamic> json) {
     return GroupPickup(
       address: json['address'] as String,
-      latitude: (json['lat'] as num?)?.toDouble() ?? (json['latitude'] as num?)?.toDouble() ?? 0.0,
-      longitude: (json['lng'] as num?)?.toDouble() ?? (json['longitude'] as num?)?.toDouble() ?? 0.0,
+      latitude:
+          (json['lat'] as num?)?.toDouble() ??
+          (json['latitude'] as num?)?.toDouble() ??
+          0.0,
+      longitude:
+          (json['lng'] as num?)?.toDouble() ??
+          (json['longitude'] as num?)?.toDouble() ??
+          0.0,
       notes: json['notes'] as String?,
       zoneId: json['zoneId'] as String?,
     );
@@ -131,7 +140,6 @@ class GroupPickup {
 }
 
 /// Drop-off stop for a group order.
-/// Matches API: address, lat, lng, notes, sequence, cargoCategoryId, sizeOptionId, cargoDescription, itemCount, isFragile, weightKg, paymentMethod, farePaidBy, recipient (name, phone), deliveryCode, status, photos, routeDistanceM, routeDurationS
 class GroupStop {
   final String? id;
   final String address;
@@ -143,16 +151,19 @@ class GroupStop {
   final String? sizeOptionId;
   final bool? isFragile;
   final double? weightKg;
-  final int sequence;
+  final int order;
   final String? routeDistanceM;
   final String? routeDurationS;
   final String? paymentMethod;
   final String? farePaidBy;
   final GroupRecipient? recipient;
+  final String? recipientName;
+  final String? recipientPhone;
   final String? deliveryCode;
   final String? status;
-  final List<String>? photos;
+  final List<GroupStopPhoto> photos;
   final String? cargoCategoryId;
+  final GroupTrip? trip;
 
   GroupStop({
     this.id,
@@ -165,74 +176,103 @@ class GroupStop {
     this.sizeOptionId,
     this.isFragile,
     this.weightKg,
-    required this.sequence,
+    required this.order,
     this.routeDistanceM,
     this.routeDurationS,
     this.paymentMethod,
     this.farePaidBy,
     this.recipient,
+    this.recipientName,
+    this.recipientPhone,
     this.deliveryCode,
     this.status,
-    this.photos,
+    this.photos = const [],
     this.cargoCategoryId,
+    this.trip,
   });
 
   factory GroupStop.fromJson(Map<String, dynamic> json) {
     final dropoff = json['dropoff'] as Map<String, dynamic>? ?? json;
+    final rawRecipient = json['recipient'] as Map<String, dynamic>?;
     return GroupStop(
-      id: json['id'] as String?,
-      address: dropoff['address'] as String,
-      latitude: (dropoff['lat'] as num?)?.toDouble() ?? (dropoff['latitude'] as num?)?.toDouble() ?? 0.0,
-      longitude: (dropoff['lng'] as num?)?.toDouble() ?? (dropoff['longitude'] as num?)?.toDouble() ?? 0.0,
+      id: (json['id'] ?? json['shipmentId'])?.toString(),
+      address: dropoff['address']?.toString() ?? '',
+      latitude:
+          (dropoff['lat'] as num?)?.toDouble() ??
+          (dropoff['latitude'] as num?)?.toDouble() ??
+          0.0,
+      longitude:
+          (dropoff['lng'] as num?)?.toDouble() ??
+          (dropoff['longitude'] as num?)?.toDouble() ??
+          0.0,
       notes: dropoff['notes'] as String?,
-      cargoDescription: json['cargoDescription'] as String? ?? dropoff['cargoDescription'] as String?,
-      itemCount: (json['itemCount'] as num?)?.toInt() ?? (dropoff['itemCount'] as num?)?.toInt(),
-      sizeOptionId: json['sizeOptionId'] as String? ?? dropoff['sizeOptionId'] as String?,
+      cargoDescription:
+          json['cargoDescription'] as String? ??
+          dropoff['cargoDescription'] as String?,
+      itemCount:
+          (json['itemCount'] as num?)?.toInt() ??
+          (dropoff['itemCount'] as num?)?.toInt(),
+      sizeOptionId:
+          json['sizeOptionId'] as String? ?? dropoff['sizeOptionId'] as String?,
       isFragile: json['isFragile'] as bool? ?? dropoff['isFragile'] as bool?,
-      weightKg: (json['weightKg'] as num?)?.toDouble() ?? (dropoff['weightKg'] as num?)?.toDouble(),
-      sequence: json['sequence'] as int? ?? json['order'] as int? ?? 1,
-      routeDistanceM: json['routeDistanceM'] as String?,
-      routeDurationS: json['routeDurationS'] as String?,
-      // Backend sends these at root level (per shipmentFields in shipments.js and STOP_KEYS in groups.js)
-      paymentMethod: json['paymentMethod'] as String? ?? dropoff['paymentMethod'] as String?,
-      farePaidBy: json['farePaidBy'] as String? ?? dropoff['farePaidBy'] as String?,
-      recipient: json['recipient'] != null
-          ? GroupRecipient.fromJson(json['recipient'] as Map<String, dynamic>)
-          : (dropoff['recipient'] != null
-              ? GroupRecipient.fromJson(dropoff['recipient'] as Map<String, dynamic>)
-              : null),
-      deliveryCode: dropoff['deliveryCode'] as String?,
+      weightKg:
+          (json['weightKg'] as num?)?.toDouble() ??
+          (dropoff['weightKg'] as num?)?.toDouble(),
+      order: (json['order'] as num?)?.toInt() ?? 1,
+      routeDistanceM: json['routeDistanceM']?.toString(),
+      routeDurationS: json['routeDurationS']?.toString(),
+      paymentMethod:
+          json['paymentMethod'] as String? ??
+          dropoff['paymentMethod'] as String?,
+      farePaidBy:
+          json['farePaidBy'] as String? ?? dropoff['farePaidBy'] as String?,
+      recipient: rawRecipient == null
+          ? null
+          : GroupRecipient.fromJson(rawRecipient),
+      recipientName:
+          rawRecipient?['name']?.toString() ??
+          json['recipientName']?.toString(),
+      recipientPhone:
+          rawRecipient?['phone']?.toString() ??
+          json['recipientPhone']?.toString(),
+      deliveryCode: json['deliveryCode']?.toString(),
       status: json['status'] as String?,
-      photos: (json['photos'] as List?)?.map((e) => e as String).toList(),
-      cargoCategoryId: json['cargoCategoryId'] as String? ?? dropoff['cargoCategoryId'] as String?,
+      photos: (json['photos'] as List? ?? const [])
+          .whereType<Map>()
+          .map(
+            (photo) =>
+                GroupStopPhoto.fromJson(Map<String, dynamic>.from(photo)),
+          )
+          .toList(),
+      cargoCategoryId:
+          json['cargoCategoryId'] as String? ??
+          dropoff['cargoCategoryId'] as String?,
+      trip: json['trip'] is Map
+          ? GroupTrip.fromJson(Map<String, dynamic>.from(json['trip'] as Map))
+          : null,
     );
   }
 
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> dropoff = {
+    final dropoff = <String, dynamic>{
       'address': address,
       'lat': latitude,
       'lng': longitude,
       if (notes != null) 'notes': notes,
     };
-    final Map<String, dynamic> json = {
-      if (id != null) 'id': id,
+    return {
       'dropoff': dropoff,
-      if (routeDistanceM != null) 'routeDistanceM': routeDistanceM,
-      if (routeDurationS != null) 'routeDurationS': routeDurationS,
+      if (cargoCategoryId != null) 'cargoCategoryId': cargoCategoryId,
+      if (sizeOptionId != null) 'sizeOptionId': sizeOptionId,
+      if (cargoDescription != null) 'cargoDescription': cargoDescription,
+      if (itemCount != null) 'itemCount': itemCount,
+      if (isFragile != null) 'isFragile': isFragile,
+      if (weightKg != null) 'weightKg': weightKg,
+      if (paymentMethod != null) 'paymentMethod': paymentMethod,
+      if (farePaidBy != null) 'farePaidBy': farePaidBy,
+      if (recipientName != null) 'recipientName': recipientName,
+      if (recipientPhone != null) 'recipientPhone': recipientPhone,
     };
-    // Backend expects these fields at root level (per shipmentFields in shipments.js and STOP_KEYS in groups.js)
-    if (cargoCategoryId != null) json['cargoCategoryId'] = cargoCategoryId;
-    if (sizeOptionId != null) json['sizeOptionId'] = sizeOptionId;
-    if (cargoDescription != null) json['cargoDescription'] = cargoDescription;
-    if (itemCount != null) json['itemCount'] = itemCount;
-    if (isFragile != null) json['isFragile'] = isFragile;
-    if (weightKg != null) json['weightKg'] = weightKg;
-    if (paymentMethod != null) json['paymentMethod'] = paymentMethod;
-    if (farePaidBy != null) json['farePaidBy'] = farePaidBy;
-    // recipient field is not supported by backend (INVALID_INPUT: recipient is not a known field)
-    // deliveryCode is not in STOP_KEYS, keep it out for now
-    return json;
   }
 
   GroupStop copyWith({
@@ -246,16 +286,19 @@ class GroupStop {
     String? sizeOptionId,
     bool? isFragile,
     double? weightKg,
-    int? sequence,
+    int? order,
     String? routeDistanceM,
     String? routeDurationS,
     String? paymentMethod,
     String? farePaidBy,
     GroupRecipient? recipient,
+    String? recipientName,
+    String? recipientPhone,
     String? deliveryCode,
     String? status,
-    List<String>? photos,
+    List<GroupStopPhoto>? photos,
     String? cargoCategoryId,
+    GroupTrip? trip,
   }) {
     return GroupStop(
       id: id ?? this.id,
@@ -268,20 +311,38 @@ class GroupStop {
       sizeOptionId: sizeOptionId ?? this.sizeOptionId,
       isFragile: isFragile ?? this.isFragile,
       weightKg: weightKg ?? this.weightKg,
-      sequence: sequence ?? this.sequence,
+      order: order ?? this.order,
       routeDistanceM: routeDistanceM ?? this.routeDistanceM,
       routeDurationS: routeDurationS ?? this.routeDurationS,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       farePaidBy: farePaidBy ?? this.farePaidBy,
       recipient: recipient ?? this.recipient,
+      recipientName: recipientName ?? this.recipientName,
+      recipientPhone: recipientPhone ?? this.recipientPhone,
       deliveryCode: deliveryCode ?? this.deliveryCode,
       status: status ?? this.status,
       photos: photos ?? this.photos,
       cargoCategoryId: cargoCategoryId ?? this.cargoCategoryId,
+      trip: trip ?? this.trip,
     );
   }
 
-  List<String> get photoUrls => photos ?? [];
+  String? get shipmentId => id;
+  List<String> get photoUrls => photos.map((photo) => photo.url).toList();
+}
+
+class GroupStopPhoto {
+  const GroupStopPhoto({required this.id, required this.url, this.uploadedAt});
+
+  final String id;
+  final String url;
+  final DateTime? uploadedAt;
+
+  factory GroupStopPhoto.fromJson(Map<String, dynamic> json) => GroupStopPhoto(
+    id: json['id']?.toString() ?? '',
+    url: json['url']?.toString() ?? '',
+    uploadedAt: DateTime.tryParse(json['uploadedAt']?.toString() ?? ''),
+  );
 }
 
 /// Recipient information for a drop-off stop.
@@ -289,10 +350,7 @@ class GroupRecipient {
   final String name;
   final String phone;
 
-  GroupRecipient({
-    required this.name,
-    required this.phone,
-  });
+  GroupRecipient({required this.name, required this.phone});
 
   factory GroupRecipient.fromJson(Map<String, dynamic> json) {
     return GroupRecipient(
@@ -302,17 +360,13 @@ class GroupRecipient {
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'name': name,
-      'phone': phone,
-    };
+    return {'name': name, 'phone': phone};
   }
 }
 
 /// Quote from a driver for a group order.
 /// Matches API: id, vehicleTypeId, transportAmount, helpersAmount, groupDiscountAmount, couponCode, couponDiscountAmount, amount, customerAmount, expiresAt, acceptedAt, status, recommended, stops[]
 class GroupQuote {
-  final String id;
   final String vehicleTypeId;
   final String transportAmount;
   final String helpersAmount;
@@ -328,7 +382,6 @@ class GroupQuote {
   final List<GroupQuoteStop>? stops;
 
   GroupQuote({
-    required this.id,
     required this.vehicleTypeId,
     required this.transportAmount,
     required this.helpersAmount,
@@ -346,20 +399,21 @@ class GroupQuote {
 
   factory GroupQuote.fromJson(Map<String, dynamic> json) {
     return GroupQuote(
-      id: json['id'] as String,
-      vehicleTypeId: json['vehicleTypeId'] as String,
-      transportAmount: json['transportAmount'] as String,
-      helpersAmount: json['helpersAmount'] as String,
-      groupDiscountAmount: json['groupDiscountAmount'] as String,
+      vehicleTypeId: json['vehicleTypeId']?.toString() ?? '',
+      transportAmount: (json['transportAmount'] ?? '0').toString(),
+      helpersAmount: (json['helpersAmount'] ?? '0').toString(),
+      groupDiscountAmount: (json['groupDiscountAmount'] ?? '0').toString(),
       couponCode: json['couponCode'] as String?,
-      couponDiscountAmount: json['couponDiscountAmount'] as String?,
-      amount: json['amount'] as String,
-      customerAmount: json['customerAmount'] as String,
-      expiresAt: json['expiresAt'] != null ? DateTime.parse(json['expiresAt'] as String) : null,
-      acceptedAt: json['acceptedAt'] != null ? DateTime.parse(json['acceptedAt'] as String) : null,
-      status: json['status'] as String,
+      couponDiscountAmount: json['couponDiscountAmount']?.toString(),
+      amount: (json['amount'] ?? '0').toString(),
+      customerAmount: (json['customerAmount'] ?? '0').toString(),
+      expiresAt: DateTime.tryParse(json['expiresAt']?.toString() ?? ''),
+      acceptedAt: DateTime.tryParse(json['acceptedAt']?.toString() ?? ''),
+      status: json['status']?.toString() ?? 'offered',
       recommended: json['recommended'] as bool? ?? false,
-      stops: (json['stops'] as List?)?.map((e) => GroupQuoteStop.fromJson(e as Map<String, dynamic>)).toList(),
+      stops: (json['stops'] as List?)
+          ?.map((e) => GroupQuoteStop.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 
@@ -379,39 +433,64 @@ class GroupQuote {
 /// Per-stop price breakdown in a quote.
 class GroupQuoteStop {
   final String stopId;
-  final String transportAmount;
-  final String helpersAmount;
-  final String amount;
+  final String? quoteId;
+  final String? transportAmount;
+  final int? helpersCount;
+  final String? helperFee;
+  final String? helpersAmount;
+  final String? groupDiscountAmount;
+  final String? couponDiscountAmount;
+  final String? amount;
+  final String? customerAmount;
 
   GroupQuoteStop({
     required this.stopId,
-    required this.transportAmount,
-    required this.helpersAmount,
-    required this.amount,
+    this.quoteId,
+    this.transportAmount,
+    this.helpersCount,
+    this.helperFee,
+    this.helpersAmount,
+    this.groupDiscountAmount,
+    this.couponDiscountAmount,
+    this.amount,
+    this.customerAmount,
   });
 
   factory GroupQuoteStop.fromJson(Map<String, dynamic> json) {
     return GroupQuoteStop(
-      stopId: json['stopId'] as String,
-      transportAmount: json['transportAmount'] as String,
-      helpersAmount: json['helpersAmount'] as String,
-      amount: json['amount'] as String,
+      stopId: json['stopId']?.toString() ?? '',
+      quoteId: json['quoteId']?.toString(),
+      transportAmount: json['transportAmount']?.toString(),
+      helpersCount: (json['helpersCount'] as num?)?.toInt(),
+      helperFee: json['helperFee']?.toString(),
+      helpersAmount: json['helpersAmount']?.toString(),
+      groupDiscountAmount: json['groupDiscountAmount']?.toString(),
+      couponDiscountAmount: json['couponDiscountAmount']?.toString(),
+      amount: json['amount']?.toString(),
+      customerAmount: json['customerAmount']?.toString(),
     );
   }
 }
 
 /// Full shipment group details.
-/// Matches API response: id, status, pickup, stops, quotes, acceptedPrice, createdAt, acceptedAt, trip, timeline, groupDiscountAmount
 class ShipmentGroup {
   final String id;
   final String status;
   final GroupPickup? pickup;
+  final int? helpersCount;
+  final String? pickupType;
+  final DateTime? pickupWindowStart;
+  final DateTime? pickupWindowEnd;
+  final GroupDriver? driver;
+  final GroupVehicle? vehicle;
+  final bool canReview;
+  final Map<String, dynamic>? myReview;
+  final Map<String, dynamic>? chat;
   final List<GroupStop> stops;
   final List<GroupQuote> quotes;
   final GroupQuote? acceptedPrice;
   final DateTime createdAt;
   final DateTime? acceptedAt;
-  final GroupTrip? trip;
   final List<GroupTimelineEntry> timeline;
   final String? groupDiscountAmount;
 
@@ -419,56 +498,125 @@ class ShipmentGroup {
     required this.id,
     required this.status,
     this.pickup,
+    this.helpersCount,
+    this.pickupType,
+    this.pickupWindowStart,
+    this.pickupWindowEnd,
+    this.driver,
+    this.vehicle,
+    this.canReview = false,
+    this.myReview,
+    this.chat,
     required this.stops,
     required this.quotes,
     this.acceptedPrice,
     required this.createdAt,
     this.acceptedAt,
-    this.trip,
     required this.timeline,
     this.groupDiscountAmount,
   });
 
   factory ShipmentGroup.fromJson(Map<String, dynamic> json) {
-    final group = (json['group'] as Map<String, dynamic>?) ??
+    final group =
+        (json['group'] as Map<String, dynamic>?) ??
         (json['shipmentGroup'] as Map<String, dynamic>?) ??
         json;
 
     return ShipmentGroup(
-      id: group['id'] as String,
-      status: group['status'] as String,
-      pickup: group['pickup'] != null ? GroupPickup.fromJson(group['pickup'] as Map<String, dynamic>) : null,
+      id: group['id']?.toString() ?? '',
+      status: group['status']?.toString() ?? 'draft',
+      pickup: group['pickup'] != null
+          ? GroupPickup.fromJson(group['pickup'] as Map<String, dynamic>)
+          : null,
+      helpersCount: (group['helpersCount'] as num?)?.toInt(),
+      pickupType: group['pickupType']?.toString(),
+      pickupWindowStart: DateTime.tryParse(
+        group['pickupWindowStart']?.toString() ?? '',
+      ),
+      pickupWindowEnd: DateTime.tryParse(
+        group['pickupWindowEnd']?.toString() ?? '',
+      ),
+      driver: group['driver'] is Map
+          ? GroupDriver.fromJson(
+              Map<String, dynamic>.from(group['driver'] as Map),
+            )
+          : null,
+      vehicle: group['vehicle'] is Map
+          ? GroupVehicle.fromJson(
+              Map<String, dynamic>.from(group['vehicle'] as Map),
+            )
+          : null,
+      canReview: group['canReview'] == true,
+      myReview: group['myReview'] is Map
+          ? Map<String, dynamic>.from(group['myReview'] as Map)
+          : null,
+      chat: group['chat'] is Map
+          ? Map<String, dynamic>.from(group['chat'] as Map)
+          : null,
       stops: (group['stops'] as List? ?? [])
           .map((e) => GroupStop.fromJson(e as Map<String, dynamic>))
           .toList(),
       quotes: (group['quotes'] as List? ?? [])
           .map((e) => GroupQuote.fromJson(e as Map<String, dynamic>))
           .toList(),
-      acceptedPrice: group['acceptedPrice'] != null ? GroupQuote.fromJson(group['acceptedPrice'] as Map<String, dynamic>) : null,
-      createdAt: group['createdAt'] != null
-          ? DateTime.parse(group['createdAt'] as String)
-          : (group['created_at'] != null
-              ? DateTime.parse(group['created_at'] as String)
-              : DateTime.now()),
-      acceptedAt: group['acceptedAt'] != null
-          ? DateTime.parse(group['acceptedAt'] as String)
-          : (group['accepted_at'] != null
-              ? DateTime.parse(group['accepted_at'] as String)
-              : null),
-      trip: group['trip'] != null ? GroupTrip.fromJson(group['trip'] as Map<String, dynamic>) : null,
+      acceptedPrice: group['acceptedPrice'] != null
+          ? GroupQuote.fromJson(group['acceptedPrice'] as Map<String, dynamic>)
+          : null,
+      createdAt:
+          DateTime.tryParse(group['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      acceptedAt: DateTime.tryParse(group['acceptedAt']?.toString() ?? ''),
       timeline: (group['timeline'] as List? ?? [])
           .map((e) => GroupTimelineEntry.fromJson(e as Map<String, dynamic>))
           .toList(),
-      groupDiscountAmount: group['groupDiscountAmount'] as String?,
+      groupDiscountAmount: group['groupDiscountAmount']?.toString(),
     );
   }
 
   bool get isEditable => status == 'draft';
   bool get isCancellable => status != 'delivered' && status != 'cancelled';
-  bool get canTrack => status == 'in_progress' || status == 'loaded' || status == 'driver_assigned';
+  bool get canTrack => status == 'in_progress' || status == 'driver_assigned';
 }
 
-/// Trip information when a driver is assigned.
+class GroupDriver {
+  final String id;
+  final String name;
+  final String? phone;
+
+  const GroupDriver({required this.id, required this.name, this.phone});
+
+  factory GroupDriver.fromJson(Map<String, dynamic> json) => GroupDriver(
+    id: json['id']?.toString() ?? '',
+    name: (json['name'] ?? json['fullName'] ?? '').toString(),
+    phone: json['phone']?.toString(),
+  );
+}
+
+class GroupVehicle {
+  final String? vehicleTypeId;
+  final String? plateNumber;
+  final String? make;
+  final String? model;
+  final String? color;
+
+  const GroupVehicle({
+    this.vehicleTypeId,
+    this.plateNumber,
+    this.make,
+    this.model,
+    this.color,
+  });
+
+  factory GroupVehicle.fromJson(Map<String, dynamic> json) => GroupVehicle(
+    vehicleTypeId: json['vehicleTypeId']?.toString(),
+    plateNumber: json['plateNumber']?.toString(),
+    make: json['make']?.toString(),
+    model: json['model']?.toString(),
+    color: json['color']?.toString(),
+  );
+}
+
+/// Per-stop trip information when a driver is assigned.
 class GroupTrip {
   final String id;
   final String status;
@@ -487,13 +635,15 @@ class GroupTrip {
   });
 
   factory GroupTrip.fromJson(Map<String, dynamic> json) {
+    final driver = json['driver'] as Map<String, dynamic>?;
+    final vehicle = json['vehicle'] as Map<String, dynamic>?;
     return GroupTrip(
-      id: json['id'] as String,
-      status: json['status'] as String,
-      driverName: json['driverName'] as String?,
-      driverPhone: json['driverPhone'] as String?,
-      vehicleTypeId: json['vehicleTypeId'] as String?,
-      plateNumber: json['plateNumber'] as String?,
+      id: json['id']?.toString() ?? '',
+      status: json['status']?.toString() ?? '',
+      driverName: driver?['name']?.toString(),
+      driverPhone: driver?['phone']?.toString(),
+      vehicleTypeId: vehicle?['vehicleTypeId']?.toString(),
+      plateNumber: vehicle?['plateNumber']?.toString(),
     );
   }
 }
@@ -567,48 +717,43 @@ class CancellationResult {
     return CancellationResult(
       success: json['success'] as bool? ?? false,
       message: json['message'] as String? ?? '',
-      group: json['group'] != null ? ShipmentGroupListItem.fromJson(json['group'] as Map<String, dynamic>) : null,
-      feeCharged: json['feeCharged'] as String? ?? json['cancellationFee'] as String?,
+      group: json['group'] != null
+          ? ShipmentGroupListItem.fromJson(
+              json['group'] as Map<String, dynamic>,
+            )
+          : null,
+      feeCharged:
+          json['feeCharged'] as String? ?? json['cancellationFee'] as String?,
     );
   }
 }
 
 /// Tracking data for an active group order.
-/// Matches API: groupStatus, tripId, tripStatus, signal, nextStop, driverLocation, driverAccuracyM, distanceToNextStopM, stops[]
 class GroupTracking {
-  final String groupStatus;
-  final String? tripId;
-  final String? tripStatus;
+  final String status;
   final String? signal;
-  final String? nextStop;
   final GroupLocation? driverLocation;
-  final double? driverAccuracyM;
-  final int? distanceToNextStopM;
   final List<GroupStopTracking> stops;
 
   GroupTracking({
-    required this.groupStatus,
-    this.tripId,
-    this.tripStatus,
+    required this.status,
     this.signal,
-    this.nextStop,
     this.driverLocation,
-    this.driverAccuracyM,
-    this.distanceToNextStopM,
     required this.stops,
   });
 
   factory GroupTracking.fromJson(Map<String, dynamic> json) {
-    final tracking = json['tracking'] ?? json;
+    final tracking = json['tracking'] is Map
+        ? Map<String, dynamic>.from(json['tracking'] as Map)
+        : json;
     return GroupTracking(
-      groupStatus: tracking['groupStatus'] as String,
-      tripId: tracking['tripId'] as String?,
-      tripStatus: tracking['tripStatus'] as String?,
+      status: tracking['status']?.toString() ?? 'unknown',
       signal: tracking['signal'] as String?,
-      nextStop: tracking['nextStop'] as String?,
-      driverLocation: tracking['driverLocation'] != null ? GroupLocation.fromJson(tracking['driverLocation'] as Map<String, dynamic>) : null,
-      driverAccuracyM: (tracking['driverAccuracyM'] as num?)?.toDouble(),
-      distanceToNextStopM: tracking['distanceToNextStopM'] as int?,
+      driverLocation: tracking['driverLocation'] is Map
+          ? GroupLocation.fromJson(
+              Map<String, dynamic>.from(tracking['driverLocation'] as Map),
+            )
+          : null,
       stops: (tracking['stops'] as List? ?? [])
           .map((e) => GroupStopTracking.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -620,28 +765,36 @@ class GroupTracking {
 class GroupLocation {
   final double latitude;
   final double longitude;
-  final String address;
+  final double? accuracyM;
+  final DateTime? recordedAt;
 
   GroupLocation({
     required this.latitude,
     required this.longitude,
-    required this.address,
+    this.accuracyM,
+    this.recordedAt,
   });
 
   factory GroupLocation.fromJson(Map<String, dynamic> json) {
     return GroupLocation(
-      latitude: (json['lat'] as num?)?.toDouble() ?? (json['latitude'] as num?)?.toDouble() ?? 0.0,
-      longitude: (json['lng'] as num?)?.toDouble() ?? (json['longitude'] as num?)?.toDouble() ?? 0.0,
-      address: json['address'] as String? ?? '',
+      latitude:
+          (json['lat'] as num?)?.toDouble() ??
+          (json['latitude'] as num?)?.toDouble() ??
+          0.0,
+      longitude:
+          (json['lng'] as num?)?.toDouble() ??
+          (json['longitude'] as num?)?.toDouble() ??
+          0.0,
+      accuracyM: (json['accuracyM'] as num?)?.toDouble(),
+      recordedAt: DateTime.tryParse(json['recordedAt']?.toString() ?? ''),
     );
   }
 }
 
 /// Stop tracking information.
-/// Matches API: id, address, status, order, tripId, tripStatus, nextStop, distanceToNextStopM
 class GroupStopTracking {
-  final String id;
-  final String address;
+  final String stopId;
+  final String? address;
   final String status;
   final int order;
   final String? tripId;
@@ -650,8 +803,8 @@ class GroupStopTracking {
   final int? distanceToNextStopM;
 
   GroupStopTracking({
-    required this.id,
-    required this.address,
+    required this.stopId,
+    this.address,
     required this.status,
     required this.order,
     this.tripId,
@@ -662,9 +815,9 @@ class GroupStopTracking {
 
   factory GroupStopTracking.fromJson(Map<String, dynamic> json) {
     return GroupStopTracking(
-      id: json['id'] as String,
-      address: json['address'] as String,
-      status: json['status'] as String,
+      stopId: (json['stopId'] ?? json['id'] ?? json['shipmentId']).toString(),
+      address: json['address']?.toString(),
+      status: json['status']?.toString() ?? 'unknown',
       order: json['order'] as int? ?? 1,
       tripId: json['tripId'] as String?,
       tripStatus: json['tripStatus'] as String?,

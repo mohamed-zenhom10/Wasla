@@ -72,7 +72,8 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
   final _service = ShipmentGroupService();
 
   final List<CargoPhotoDraft> _pendingPhotos = [];
-  final List<String> _existingPhotoUrls = [];
+  final List<GroupStopPhoto> _existingPhotos = [];
+  late GroupStop _currentStop;
 
   bool _isSubmitting = false;
   bool _isUploadingPhoto = false;
@@ -80,13 +81,14 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
   String? _errorField;
 
   int get _totalPhotoCount => _pendingPhotos.length + _existingPhotoUrls.length;
+  List<String> get _existingPhotoUrls =>
+      _existingPhotos.map((photo) => photo.url).toList();
 
   @override
   void initState() {
     super.initState();
-    if (widget.stop.photoUrls.isNotEmpty) {
-      _existingPhotoUrls.addAll(widget.stop.photoUrls);
-    }
+    _currentStop = widget.stop;
+    _existingPhotos.addAll(widget.stop.photos);
   }
 
   Future<void> _capturePhoto({
@@ -215,23 +217,25 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
     });
 
     try {
-      List<String> photoUrls = List.from(_existingPhotoUrls);
-
-      // Upload pending photos first
-      for (final photo in _pendingPhotos) {
+      while (_pendingPhotos.isNotEmpty) {
+        final pending = _pendingPhotos.first;
         setState(() => _isUploadingPhoto = true);
         try {
-          final result = await _service.uploadStopPhoto(
+          final uploaded = await _service.uploadStopPhoto(
             groupId: widget.groupId,
-            stopId: widget.stop.id!,
-            imageBytes: photo.bytes,
+            stopId: _currentStop.id!,
+            imageBytes: pending.bytes,
+            contentType: pending.contentType,
+            currentPhotoCount: _existingPhotos.length,
           );
-          if (result['url'] != null) {
-            photoUrls.add(result['url']!);
-          }
-        } catch (e) {
+          _existingPhotos.add(uploaded);
+          _pendingPhotos.removeAt(0);
+          _currentStop = _currentStop.copyWith(photos: _existingPhotos);
+          if (mounted) setState(() {});
+        } catch (error) {
+          await _reconcileAfterUploadFailure();
           if (!mounted) return;
-          _showError('Failed to upload photo: $e', field: 'photos');
+          _showError('Failed to upload photo: $error', field: 'photos');
           setState(() {
             _isUploadingPhoto = false;
           });
@@ -240,11 +244,8 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
       }
       setState(() => _isUploadingPhoto = false);
 
-      // Create updated stop with new photos
-      final updatedStop = widget.stop.copyWith(photos: photoUrls);
-
       if (!mounted) return;
-      widget.onSave(updatedStop);
+      widget.onSave(_currentStop.copyWith(photos: _existingPhotos));
     } on ShipmentGroupException catch (error) {
       _showError(error.message, field: 'photos');
     } on TimeoutException catch (error) {
@@ -260,18 +261,48 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
     }
   }
 
-  Future<void> _removeUploadedPhoto(String photoUrl) async {
-    if (widget.stop.id == null) return;
+  Future<void> _reconcileAfterUploadFailure() async {
+    try {
+      final group = await _service.getGroup(widget.groupId);
+      final stop = group.stops
+          .where((item) => item.id == _currentStop.id)
+          .firstOrNull;
+      if (stop == null) return;
+      final knownIds = _existingPhotos.map((photo) => photo.id).toSet();
+      final newlyPersisted = stop.photos
+          .where((photo) => !knownIds.contains(photo.id))
+          .toList();
+      _existingPhotos
+        ..clear()
+        ..addAll(stop.photos);
+      for (
+        var i = 0;
+        i < newlyPersisted.length && _pendingPhotos.isNotEmpty;
+        i++
+      ) {
+        _pendingPhotos.removeAt(0);
+      }
+      _currentStop = stop;
+      if (mounted) setState(() {});
+    } on ShipmentGroupException {
+      // Keep pending photos so the user can retry if the reconciliation call fails.
+    }
+  }
+
+  Future<void> _removeUploadedPhoto(GroupStopPhoto photo) async {
+    if (_currentStop.id == null) return;
     setState(() => _isSubmitting = true);
     try {
-      await _service.deleteStopPhoto(
+      _currentStop = await _service.deleteStopPhoto(
         groupId: widget.groupId,
-        stopId: widget.stop.id!,
-        photoId: photoUrl,
+        stopId: _currentStop.id!,
+        photoId: photo.id,
       );
       if (!mounted) return;
       setState(() {
-        _existingPhotoUrls.remove(photoUrl);
+        _existingPhotos
+          ..clear()
+          ..addAll(_currentStop.photos);
       });
     } on ShipmentGroupException catch (error) {
       _showError(error.message, field: 'photos');
@@ -305,10 +336,7 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
             style: AppTypography.bodySm,
           ),
           const SizedBox(height: 16),
-          Text(
-            '$_totalPhotoCount / 10 photos',
-            style: AppTypography.bodySm,
-          ),
+          Text('$_totalPhotoCount / 10 photos', style: AppTypography.bodySm),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _isSubmitting || _totalPhotoCount >= 10
@@ -335,8 +363,7 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
           else ...[
             for (var index = 0; index < _pendingPhotos.length; index++)
               _pendingPhotoCard(index),
-            for (final photoUrl in _existingPhotoUrls)
-              _uploadedPhotoCard(photoUrl),
+            for (final photo in _existingPhotos) _uploadedPhotoCard(photo),
           ],
           const SizedBox(height: 12),
           Text(
@@ -375,32 +402,32 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
   }
 
   Widget _emptyPhotoState() => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _isSubmitting
-            ? null
-            : () => _capturePhoto(source: ImageSource.camera),
-        child: Container(
-          width: double.infinity,
-          height: 150,
-          decoration: BoxDecoration(
-            color: AppColors.light,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFCDD1CE)),
+    behavior: HitTestBehavior.opaque,
+    onTap: _isSubmitting
+        ? null
+        : () => _capturePhoto(source: ImageSource.camera),
+    child: Container(
+      width: double.infinity,
+      height: 150,
+      decoration: BoxDecoration(
+        color: AppColors.light,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFCDD1CE)),
+      ),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.add_a_photo_outlined,
+            size: 38,
+            color: AppColors.darkGreen,
           ),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.add_a_photo_outlined,
-                size: 38,
-                color: AppColors.darkGreen,
-              ),
-              SizedBox(height: 8),
-              Text('No cargo photos selected or captured'),
-            ],
-          ),
-        ),
-      );
+          SizedBox(height: 8),
+          Text('No cargo photos selected or captured'),
+        ],
+      ),
+    ),
+  );
 
   Widget _pendingPhotoCard(int index) {
     final photo = _pendingPhotos[index];
@@ -432,8 +459,8 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
                 onPressed: _isSubmitting
                     ? null
                     : () => setState(() {
-                          _pendingPhotos.removeAt(index);
-                        }),
+                        _pendingPhotos.removeAt(index);
+                      }),
                 icon: const Icon(Icons.delete_outline),
               ),
             ],
@@ -443,34 +470,32 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
     );
   }
 
-  Widget _uploadedPhotoCard(String photoUrl) => Card(
-        child: Column(
+  Widget _uploadedPhotoCard(GroupStopPhoto photo) => Card(
+    child: Column(
+      children: [
+        Image.network(
+          photo.url,
+          width: double.infinity,
+          height: 180,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox(
+            height: 180,
+            child: Center(child: Icon(Icons.image_outlined)),
+          ),
+        ),
+        Row(
           children: [
-            Image.network(
-              photoUrl,
-              width: double.infinity,
-              height: 180,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox(
-                height: 180,
-                child: Center(child: Icon(Icons.image_outlined)),
-              ),
-            ),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text('Uploaded photo'),
-                ),
-                IconButton(
-                  tooltip: 'Remove uploaded photo',
-                  onPressed: _isSubmitting
-                      ? null
-                      : () => _removeUploadedPhoto(photoUrl),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
+            const Expanded(child: Text('Uploaded photo')),
+            IconButton(
+              tooltip: 'Remove uploaded photo',
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _removeUploadedPhoto(photo),
+              icon: const Icon(Icons.delete_outline),
             ),
           ],
         ),
-      );
+      ],
+    ),
+  );
 }

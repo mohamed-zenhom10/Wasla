@@ -10,11 +10,15 @@ class GroupQuotesPage extends StatefulWidget {
   const GroupQuotesPage({
     super.key,
     required this.groupId,
+    this.pickupType = 'now',
+    this.pickupAt,
     this.onQuoteAccepted,
     this.onDriverRequested,
   });
 
   final String groupId;
+  final String pickupType;
+  final DateTime? pickupAt;
   final ValueChanged<GroupQuote>? onQuoteAccepted;
   final VoidCallback? onDriverRequested;
 
@@ -42,21 +46,17 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
     });
     try {
       // Use 'now' as default pickupType per API contract
-      final quotes = await _service.getQuotes(
+      final group = await _service.getQuotes(
         groupId: widget.groupId,
-        pickupType: 'now',
+        pickupType: widget.pickupType,
+        pickupAt: widget.pickupType == 'scheduled'
+            ? widget.pickupAt?.toUtc().toIso8601String()
+            : null,
       );
       if (!mounted) return;
-      GroupQuote? acceptedQuote;
-      for (final q in quotes) {
-        if (q.status == 'accepted') {
-          acceptedQuote = q;
-          break;
-        }
-      }
       setState(() {
-        _quotes = quotes;
-        _acceptedQuote = acceptedQuote;
+        _quotes = group.quotes;
+        _acceptedQuote = group.acceptedPrice;
         _isLoading = false;
       });
     } catch (e) {
@@ -106,14 +106,54 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
         vehicleTypeId: quote.vehicleTypeId,
       );
       if (!mounted) return;
-      widget.onQuoteAccepted?.call(quote);
-      Navigator.of(context).pop(group);
+      final acceptedPrice = group.acceptedPrice;
+      if (acceptedPrice == null) {
+        throw const FormatException(
+          'Group response did not contain the accepted price.',
+        );
+      }
+      widget.onQuoteAccepted?.call(acceptedPrice);
+      setState(() {
+        _acceptedQuote = acceptedPrice;
+        _quotes = group.quotes;
+        _isLoading = false;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to accept quote: ${_getErrorMessage(e)}')),
+        SnackBar(
+          content: Text('Failed to accept quote: ${_getErrorMessage(e)}'),
+        ),
       );
+    }
+  }
+
+  Future<void> _requestDriver() async {
+    if (_acceptedQuote == null || _isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final group = await _service.requestDriver(widget.groupId);
+      if (!mounted) return;
+      Navigator.of(context).pop(group);
+      widget.onDriverRequested?.call();
+    } on ShipmentGroupException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _isLoading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -171,7 +211,7 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
           if (_acceptedQuote != null) ...[
             _AcceptedQuoteBanner(
               quote: _acceptedQuote!,
-              onRequestDriver: widget.onDriverRequested,
+              onRequestDriver: _requestDriver,
             ),
             const SizedBox(height: 24),
           ],
@@ -183,11 +223,13 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
           ),
           const SizedBox(height: 16),
           for (final quote in _quotes)
-            if (quote.id != _acceptedQuote?.id)
+            if (quote.vehicleTypeId != _acceptedQuote?.vehicleTypeId)
               _QuoteCard(
                 quote: quote,
                 isRecommended: quote.recommended,
-                onAccept: _acceptedQuote == null ? () => _acceptQuote(quote) : null,
+                onAccept: _acceptedQuote == null
+                    ? () => _acceptQuote(quote)
+                    : null,
                 isExpired: quote.isExpired,
               ),
           if (_acceptedQuote == null && _quotes.any((q) => !q.isExpired)) ...[
@@ -217,11 +259,25 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 80, color: AppColors.darkGreen.withValues(alpha: 0.3)),
+            Icon(
+              icon,
+              size: 80,
+              color: AppColors.darkGreen.withValues(alpha: 0.3),
+            ),
             const SizedBox(height: 24),
-            Text(title, style: AppTypography.headingSm.copyWith(color: AppColors.darkGreen), textAlign: TextAlign.center),
+            Text(
+              title,
+              style: AppTypography.headingSm.copyWith(
+                color: AppColors.darkGreen,
+              ),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 12),
-            Text(message, style: AppTypography.bodyMd.copyWith(color: AppColors.gray), textAlign: TextAlign.center),
+            Text(
+              message,
+              style: AppTypography.bodyMd.copyWith(color: AppColors.gray),
+              textAlign: TextAlign.center,
+            ),
             if (onRetry != null) ...[
               const SizedBox(height: 24),
               SizedBox(
@@ -232,10 +288,15 @@ class _GroupQuotesPageState extends State<GroupQuotesPage> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.darkGreen,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     elevation: 0,
                   ),
-                  child: Text(isArabic ? 'إعادة المحاولة' : 'Retry', style: AppTypography.buttonLabel),
+                  child: Text(
+                    isArabic ? 'إعادة المحاولة' : 'Retry',
+                    style: AppTypography.buttonLabel,
+                  ),
                 ),
               ),
             ],
@@ -271,7 +332,11 @@ class _AcceptedQuoteBanner extends StatelessWidget {
                   color: AppColors.accent,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.check, color: AppColors.white, size: 24),
+                child: const Icon(
+                  Icons.check,
+                  color: AppColors.white,
+                  size: 24,
+                ),
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -287,7 +352,9 @@ class _AcceptedQuoteBanner extends StatelessWidget {
                     ),
                     Text(
                       'Amount: ${quote.customerAmount}',
-                      style: AppTypography.bodySm.copyWith(color: AppColors.darkGreen),
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.darkGreen,
+                      ),
                     ),
                   ],
                 ),
@@ -298,10 +365,7 @@ class _AcceptedQuoteBanner extends StatelessWidget {
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              child: MainButton(
-                text: 'اطلب سواق',
-                onPressed: onRequestDriver!,
-              ),
+              child: MainButton(text: 'اطلب سواق', onPressed: onRequestDriver!),
             ),
           ],
         ],
@@ -343,20 +407,28 @@ class _QuoteCard extends StatelessWidget {
               children: [
                 if (isRecommended)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.accent,
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
                       'Recommended',
-                      style: AppTypography.bodyXs.copyWith(color: AppColors.white),
+                      style: AppTypography.bodyXs.copyWith(
+                        color: AppColors.white,
+                      ),
                     ),
                   ),
                 if (isRecommended) const SizedBox(width: 8),
                 if (isExpired)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.red.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(4),
@@ -367,7 +439,8 @@ class _QuoteCard extends StatelessWidget {
                     ),
                   ),
                 const Spacer(),
-                if (quote.vehicleTypeImageUrl != null && quote.vehicleTypeImageUrl!.isNotEmpty)
+                if (quote.vehicleTypeImageUrl != null &&
+                    quote.vehicleTypeImageUrl!.isNotEmpty)
                   Image.network(
                     quote.vehicleTypeImageUrl!,
                     width: 48,
@@ -377,7 +450,10 @@ class _QuoteCard extends StatelessWidget {
                       width: 48,
                       height: 48,
                       color: AppColors.light,
-                      child: const Icon(Icons.local_shipping, color: AppColors.gray),
+                      child: const Icon(
+                        Icons.local_shipping,
+                        color: AppColors.gray,
+                      ),
                     ),
                   ),
               ],
@@ -391,7 +467,9 @@ class _QuoteCard extends StatelessWidget {
                     children: [
                       Text(
                         quote.vehicleTypeNameEn ?? quote.vehicleTypeId,
-                        style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600),
+                        style: AppTypography.bodyMd.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -421,10 +499,7 @@ class _QuoteCard extends StatelessWidget {
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
-                child: MainButton(
-                  text: 'Accept Quote',
-                  onPressed: onAccept!,
-                ),
+                child: MainButton(text: 'Accept Quote', onPressed: onAccept!),
               ),
             ] else if (isExpired) ...[
               const SizedBox(height: 16),

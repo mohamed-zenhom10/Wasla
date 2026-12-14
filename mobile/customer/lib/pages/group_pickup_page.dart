@@ -11,15 +11,20 @@ class GroupPickupPage extends StatefulWidget {
     required this.onComplete,
     this.initialPickup,
     this.initialHelpersCount = 0,
-    this.initialPaymentMethod,
-    this.initialFarePaidBy,
+    this.initialPaymentMethod = 'cash',
+    this.initialFarePaidBy = 'sender',
+    this.initialPickupType = 'now',
+    this.initialPickupAt,
   });
 
-  final ValueChanged<(GroupPickup, int, String?, String?)> onComplete;
+  final ValueChanged<(GroupPickup, int, String, String, String, DateTime?)>
+  onComplete;
   final GroupPickup? initialPickup;
   final int initialHelpersCount;
-  final String? initialPaymentMethod;
-  final String? initialFarePaidBy;
+  final String initialPaymentMethod;
+  final String initialFarePaidBy;
+  final String initialPickupType;
+  final DateTime? initialPickupAt;
 
   @override
   State<GroupPickupPage> createState() => _GroupPickupPageState();
@@ -34,14 +39,18 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
   LatLng? _pickupPoint;
   String? _zoneId;
   int _helpersCount = 0;
-  String? _selectedPaymentMethod;
-  String? _selectedFarePaidBy;
+  late String _selectedPaymentMethod;
+  late String _selectedFarePaidBy;
+  late String _pickupType;
+  DateTime? _scheduledAt;
 
   @override
   void initState() {
     super.initState();
     _selectedPaymentMethod = widget.initialPaymentMethod;
     _selectedFarePaidBy = widget.initialFarePaidBy;
+    _pickupType = widget.initialPickupType;
+    _scheduledAt = widget.initialPickupAt;
     if (widget.initialPickup != null) {
       _addressController.text = widget.initialPickup!.address;
       _notesController.text = widget.initialPickup!.notes ?? '';
@@ -118,7 +127,49 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
       zoneId: _zoneId,
     );
 
-    widget.onComplete((pickup, _helpersCount, _selectedPaymentMethod, _selectedFarePaidBy));
+    if (_pickupType == 'scheduled' && _scheduledAt == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a pickup date and time')),
+      );
+      return;
+    }
+
+    widget.onComplete((
+      pickup,
+      _helpersCount,
+      _selectedPaymentMethod,
+      _selectedFarePaidBy,
+      _pickupType,
+      _pickupType == 'scheduled' ? _scheduledAt : null,
+    ));
+  }
+
+  Future<void> _pickSchedule() async {
+    final now = DateTime.now();
+    final initial = _scheduledAt?.isBefore(now) == true
+        ? now.add(const Duration(hours: 1))
+        : _scheduledAt ?? now.add(const Duration(hours: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 30)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+    setState(() {
+      _scheduledAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      );
+    });
   }
 
   @override
@@ -133,10 +184,7 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Where should we pick up?',
-              style: AppTypography.headingSm,
-            ),
+            Text('Where should we pick up?', style: AppTypography.headingSm),
             const SizedBox(height: 16),
             CargoTextField(
               controller: _addressController,
@@ -145,7 +193,10 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
               icon: Icons.location_on_outlined,
               readOnly: true,
               onTap: _pickLocation,
-              suffixIcon: const Icon(Icons.chevron_right, color: AppColors.darkGreen),
+              suffixIcon: const Icon(
+                Icons.chevron_right,
+                color: AppColors.darkGreen,
+              ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return 'Enter pickup address';
@@ -154,10 +205,7 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
               },
             ),
             const SizedBox(height: 24),
-            Text(
-              'Helpers Count',
-              style: AppTypography.labelMd,
-            ),
+            Text('Helpers Count', style: AppTypography.labelMd),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -172,7 +220,11 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: AppColors.borderLight),
                     ),
-                    child: const Icon(Icons.remove, color: AppColors.darkGreen, size: 24),
+                    child: const Icon(
+                      Icons.remove,
+                      color: AppColors.darkGreen,
+                      size: 24,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -199,7 +251,11 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: AppColors.borderLight),
                     ),
-                    child: const Icon(Icons.add, color: AppColors.darkGreen, size: 24),
+                    child: const Icon(
+                      Icons.add,
+                      color: AppColors.darkGreen,
+                      size: 24,
+                    ),
                   ),
                 ),
               ],
@@ -220,128 +276,75 @@ class _GroupPickupPageState extends State<GroupPickupPage> {
               maxLines: 3,
             ),
             const SizedBox(height: 24),
-            Text(
-              'Payment Method',
-              style: AppTypography.labelMd,
-            ),
-            const SizedBox(height: 8),
-            _PaymentMethodCard(
-              title: 'Cash',
-              subtitle: 'Pay the driver directly',
-              selected: _selectedPaymentMethod == 'cash' || _selectedPaymentMethod == null,
-              enabled: true,
-              onTap: () => setState(() => _selectedPaymentMethod = 'cash'),
-            ),
-            const SizedBox(height: 10),
-            _PaymentMethodCard(
-              title: 'Wallet',
-              subtitle: 'Pay from your wallet balance',
-              selected: _selectedPaymentMethod == 'wallet',
-              enabled: true,
-              onTap: () => setState(() => _selectedPaymentMethod = 'wallet'),
-            ),
-            const SizedBox(height: 10),
-            _PaymentMethodCard(
-              title: 'No default',
-              subtitle: 'Choose a method for each shipment',
-              selected: _selectedPaymentMethod == null,
-              enabled: true,
-              onTap: () => setState(() => _selectedPaymentMethod = null),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Fare Paid By',
-              style: AppTypography.labelMd,
-            ),
-            const SizedBox(height: 8),
+            const CargoSectionLabel('Pickup schedule'),
             DropdownButtonFormField<String>(
-              initialValue: _selectedFarePaidBy,
-              decoration: InputDecoration(
-                hintText: 'Who pays the fare?',
-                filled: true,
-                fillColor: AppColors.light,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
+              initialValue: _pickupType,
+              decoration: const InputDecoration(labelText: 'Pickup time'),
+              style: AppTypography.bodyMd,
+              items: const [
+                DropdownMenuItem(
+                  value: 'now',
+                  child: Text('As soon as possible'),
                 ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+                DropdownMenuItem(value: 'scheduled', child: Text('Schedule')),
+              ],
+              onChanged: (value) => setState(() {
+                if (value != null) _pickupType = value;
+              }),
+            ),
+            if (_pickupType == 'scheduled') ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _pickSchedule,
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text(
+                  _scheduledAt == null
+                      ? 'Choose pickup date and time'
+                      : '${_scheduledAt!.day}/${_scheduledAt!.month}/${_scheduledAt!.year} '
+                            '${TimeOfDay.fromDateTime(_scheduledAt!).format(context)}',
                 ),
               ),
+            ],
+            const SizedBox(height: 24),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedPaymentMethod,
+              decoration: const InputDecoration(labelText: 'Payment method'),
+              style: AppTypography.bodyMd,
               items: const [
-                DropdownMenuItem(value: 'sender', child: Text('Sender')),
-                DropdownMenuItem(value: 'recipient', child: Text('Recipient')),
+                DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                DropdownMenuItem(value: 'wallet', child: Text('Wallet')),
               ],
-              onChanged: (value) => setState(() => _selectedFarePaidBy = value),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return 'Please select who pays the fare';
-                }
-                return null;
-              },
+              onChanged: (value) => setState(() {
+                if (value == null) return;
+                _selectedPaymentMethod = value;
+                if (value == 'wallet') _selectedFarePaidBy = 'sender';
+              }),
             ),
+            if (_selectedPaymentMethod == 'cash') ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedFarePaidBy,
+                decoration: const InputDecoration(labelText: 'Fare paid by'),
+                style: AppTypography.bodyMd,
+                items: const [
+                  DropdownMenuItem(
+                    value: 'sender',
+                    child: Text('Customer (Sender)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'recipient',
+                    child: Text('Recipient'),
+                  ),
+                ],
+                onChanged: (value) => setState(() {
+                  if (value != null) _selectedFarePaidBy = value;
+                }),
+              ),
+            ],
             const SizedBox(height: 24),
             NoticePanel(
               icon: Icons.info_outline,
               text: 'The driver will call you when arriving at the pickup location.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PaymentMethodCard extends StatelessWidget {
-  const _PaymentMethodCard({
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-    this.enabled = true,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFF2EF) : AppColors.white,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: selected ? AppColors.accent : AppColors.borderLight,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600)),
-                  Text(subtitle, style: AppTypography.bodyXs),
-                ],
-              ),
-            ),
-            Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-              color: selected ? AppColors.accent : AppColors.gray,
             ),
           ],
         ),

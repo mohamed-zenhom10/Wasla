@@ -17,7 +17,7 @@ class ChatService {
     String? after,
     int limit = 50,
   }) async {
-    final query = <String, String>{'limit': '$limit'};
+    final query = <String, String>{};
     if (before != null) query['before'] = before;
     if (after != null) query['after'] = after;
     final response = await _request(
@@ -50,7 +50,10 @@ class ChatService {
     );
     final msg = response['message'];
     if (msg is Map) return ChatMessage.fromJson(Map<String, dynamic>.from(msg));
-    throw const ShipmentApiException(code: 'INVALID_RESPONSE', message: 'Missing message');
+    throw const ShipmentApiException(
+      code: 'INVALID_RESPONSE',
+      message: 'Missing message',
+    );
   }
 
   Future<String> uploadShipmentPhoto(
@@ -94,7 +97,7 @@ class ChatService {
     if (after != null) query['after'] = after;
     final response = await _request(
       method: 'GET',
-      endpoint: '/shipment-groups/$groupId/chat/messages',
+      endpoint: '/shipment-groups/$groupId/chat',
       query: query,
     );
     final list = response['messages'] as List? ?? const [];
@@ -111,21 +114,26 @@ class ChatService {
     double? lat,
     double? lng,
   }) async {
-    final body = <String, dynamic>{'type': type};
-    if (content != null) body['content'] = content;
-    if (lat != null) body['lat'] = lat;
-    if (lng != null) body['lng'] = lng;
+    final body = <String, dynamic>{
+      'type': type,
+      ...?content != null ? {'text': content} : null,
+      ...?lat != null ? {'lat': lat} : null,
+      ...?lng != null ? {'lng': lng} : null,
+    };
     final response = await _request(
       method: 'POST',
-      endpoint: '/shipment-groups/$groupId/chat/messages',
+      endpoint: '/shipment-groups/$groupId/chat',
       body: body,
     );
     final msg = response['message'];
     if (msg is Map) return ChatMessage.fromJson(Map<String, dynamic>.from(msg));
-    throw const ShipmentApiException(code: 'INVALID_RESPONSE', message: 'Missing message');
+    throw const ShipmentApiException(
+      code: 'INVALID_RESPONSE',
+      message: 'Missing message',
+    );
   }
 
-  Future<String> uploadGroupPhoto(
+  Future<ChatMessage> uploadGroupPhoto(
     String groupId,
     List<int> bytes,
     String contentType,
@@ -136,13 +144,13 @@ class ChatService {
       bytes: bytes,
       contentType: contentType,
     );
-    return response['url']?.toString() ?? '';
-  }
-
-  Future<void> markGroupRead(String groupId) async {
-    await _request(
-      method: 'POST',
-      endpoint: '/shipment-groups/$groupId/chat/read',
+    final message = response['message'];
+    if (message is Map) {
+      return ChatMessage.fromJson(Map<String, dynamic>.from(message));
+    }
+    throw const ShipmentApiException(
+      code: 'INVALID_RESPONSE',
+      message: 'Missing uploaded chat photo message.',
     );
   }
 

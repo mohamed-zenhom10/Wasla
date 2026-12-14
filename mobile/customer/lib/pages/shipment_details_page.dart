@@ -29,9 +29,9 @@ class ShipmentDetailsPage extends StatefulWidget {
 }
 
 class _ShipmentDetailsPageState extends State<ShipmentDetailsPage> {
-final _service = ShipmentService();
-final _walletService = WalletService();
-Shipment? _shipment;
+  final _service = ShipmentService();
+  final _walletService = WalletService();
+  Shipment? _shipment;
   String? _errorMessage;
   bool _isLoading = false;
 
@@ -56,55 +56,51 @@ Shipment? _shipment;
     }
   }
 
-Future<void> _requestShipment() async {
-final shipment = _shipment;
-if (shipment == null || _isLoading) return;
-if (!await _walletService.hasUsableBalance()) {
-  setState(() {
-    _errorMessage =
-        'Your wallet balance is negative. Top up your wallet before requesting this shipment.';
-  });
-  return;
-}
-setState(() {
-_isLoading = true;
-_errorMessage = null;
-});
-try {
-final updated = await _service.requestShipment(shipment);
-if (shipment.paymentMethod == 'wallet') {
-await _walletService.getWallet();
-}
-if (!mounted) return;
-final homeState = HomeScreenState.instance;
-homeState?.markShipmentSubmitted(updated.id);
-setState(() => _shipment = updated);
+  Future<void> _requestShipment() async {
+    final shipment = _shipment;
+    if (shipment == null || _isLoading) return;
+    if (!await _walletService.hasUsableBalance()) {
+      setState(() {
+        _errorMessage = 'Your wallet balance is negative. Top up your wallet before requesting this shipment.';
+      });
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final updated = await _service.requestShipment(shipment);
+      if (shipment.paymentMethod == 'wallet') {
+        await _walletService.getWallet();
+      }
+      if (!mounted) return;
+      final homeState = HomeScreenState.instance;
+      homeState?.markShipmentSubmitted(updated.id);
+      setState(() => _shipment = updated);
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => DriverMatchingPage(shipmentId: updated.id),
         ),
       );
-} on ShipmentApiException catch (error) {
-final message = error.code == 'WALLET_NEGATIVE'
-    ? 'Your wallet balance is negative. Top up your wallet before requesting this shipment.'
-    : error.code == 'WALLET_TOO_LOW'
-        ? 'The wallet balance is too low for this shipment. Top up your wallet or choose cash for the recipient to pay.'
-        : error.message;
-if (mounted) setState(() => _errorMessage = message);
-} finally {
-if (mounted) setState(() => _isLoading = false);
-}
-}
+    } on ShipmentApiException catch (error) {
+      final message = error.code == 'WALLET_NEGATIVE'
+          ? 'Your wallet balance is negative. Top up your wallet before requesting this shipment.'
+          : error.code == 'WALLET_TOO_LOW'
+          ? 'The wallet balance is too low for this shipment. Top up your wallet or choose cash for the recipient to pay.'
+          : error.message;
+      if (mounted) setState(() => _errorMessage = message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
   Future<void> _openReviewTags() async {
-Navigator.of(context).push(
-MaterialPageRoute<void>(
-builder: (_) => const ReviewTagsPage(),
-),
-);
-}
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const ReviewTagsPage()));
+  }
 
-Future<void> _withdrawPrice() async {
+  Future<void> _withdrawPrice() async {
     final shipment = _shipment;
     if (shipment == null || shipment.acceptedQuote == null || _isLoading) {
       return;
@@ -163,6 +159,45 @@ Future<void> _withdrawPrice() async {
         }
       },
     );
+  }
+
+  Future<void> _cancelDraft(Shipment shipment) async {
+    if (_isLoading || shipment.status != 'draft') return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel draft shipment?'),
+        content: const Text(
+          'The draft will be cancelled and remain in your Cancelled activity.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep draft'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel shipment'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      await _service.cancelShipment(
+        shipment,
+        reason: 'Customer cancelled draft',
+      );
+      await _refresh();
+    } on ShipmentApiException catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -272,40 +307,41 @@ Future<void> _withdrawPrice() async {
                       ),
                   ]),
                 ],
-      if (!widget.readOnly && shipment.status == 'delivered') ...[
-        WaslaButton(
-          text: 'How was your move?',
-          variant: WaslaButtonVariant.secondary,
-          isLoading: _isLoading,
-          onPressed: _isLoading ? null : _openReviewTags,
-        ),
-        const SizedBox(height: 8),
-      ],
-      const SizedBox(height: 12),
-        _ChatBadgeButton(shipmentId: shipment.id, chat: shipment.chat),
-      const SizedBox(height: 18),
-      if (!widget.readOnly &&
-      shipment.status != 'cancelled' &&
-      shipment.acceptedQuote != null) ...[
-        if (shipment.status != 'searching_driver' &&
-            shipment.status != 'driver_assigned' &&
-            shipment.status != 'in_progress' &&
-            shipment.status != 'delivered') ...[
-          WaslaButton(
-            text: 'Confirm shipment',
-            variant: WaslaButtonVariant.primary,
-            isLoading: _isLoading,
-            onPressed: _isLoading ? null : _requestShipment,
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (shipment.status != 'delivered' && shipment.status != 'in_progress')
-          WaslaButton(
-            text: 'Withdraw accepted price',
-            variant: WaslaButtonVariant.secondary,
-            isLoading: _isLoading,
-            onPressed: _isLoading ? null : _withdrawPrice,
-          ),
+                if (!widget.readOnly && shipment.status == 'delivered') ...[
+                  WaslaButton(
+                    text: 'How was your move?',
+                    variant: WaslaButtonVariant.secondary,
+                    isLoading: _isLoading,
+                    onPressed: _isLoading ? null : _openReviewTags,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                const SizedBox(height: 12),
+                _ChatBadgeButton(shipmentId: shipment.id, chat: shipment.chat),
+                const SizedBox(height: 18),
+                if (!widget.readOnly &&
+                    shipment.status != 'cancelled' &&
+                    shipment.acceptedQuote != null) ...[
+                  if (shipment.status != 'searching_driver' &&
+                      shipment.status != 'driver_assigned' &&
+                      shipment.status != 'in_progress' &&
+                      shipment.status != 'delivered') ...[
+                    WaslaButton(
+                      text: 'Confirm shipment',
+                      variant: WaslaButtonVariant.primary,
+                      isLoading: _isLoading,
+                      onPressed: _isLoading ? null : _requestShipment,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (shipment.status != 'delivered' &&
+                      shipment.status != 'in_progress')
+                    WaslaButton(
+                      text: 'Withdraw accepted price',
+                      variant: WaslaButtonVariant.secondary,
+                      isLoading: _isLoading,
+                      onPressed: _isLoading ? null : _withdrawPrice,
+                    ),
                 ] else if (!widget.readOnly &&
                     shipment.status != 'cancelled' &&
                     shipment.isEditable) ...[
@@ -313,6 +349,13 @@ Future<void> _withdrawPrice() async {
                     text: 'Edit draft shipment',
                     variant: WaslaButtonVariant.primary,
                     onPressed: _isLoading ? null : () => _editDraft(shipment),
+                  ),
+                  const SizedBox(height: 8),
+                  WaslaButton(
+                    text: 'Cancel draft shipment',
+                    variant: WaslaButtonVariant.secondary,
+                    isLoading: _isLoading,
+                    onPressed: _isLoading ? null : () => _cancelDraft(shipment),
                   ),
                 ],
               ],
@@ -371,10 +414,7 @@ Future<void> _withdrawPrice() async {
 }
 
 class _ChatBadgeButton extends StatefulWidget {
-  const _ChatBadgeButton({
-    required this.shipmentId,
-    this.chat,
-  });
+  const _ChatBadgeButton({required this.shipmentId, this.chat});
 
   final String shipmentId;
   final Map<String, dynamic>? chat;
@@ -435,8 +475,8 @@ class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
     final label = _loading
         ? 'Chat'
         : _unreadCount > 0
-            ? 'Chat ($_unreadCount)'
-            : 'Chat';
+        ? 'Chat ($_unreadCount)'
+        : 'Chat';
 
     return OutlinedButton.icon(
       onPressed: _loading

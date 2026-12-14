@@ -81,15 +81,23 @@ class _ChatPageState extends State<ChatPage> {
       if (!_isClosed) {
         _startPolling();
       }
-      if (_isGroup) {
-        _service.markGroupRead(_contextId).catchError((_) {});
-      } else {
+      if (!_isGroup) {
         _service.markShipmentRead(_contextId).catchError((_) {});
       }
     } on ShipmentApiException catch (e) {
-      if (mounted) setState(() { _error = _mapError(e.code); _isLoading = false; });
+      if (mounted) {
+        setState(() {
+          _error = _mapError(e.code);
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _isLoading = false; });
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -145,7 +153,9 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels <= 80 && !_loadingOlder && _hasMoreOlder) {
+    if (_scrollController.position.pixels <= 80 &&
+        !_loadingOlder &&
+        _hasMoreOlder) {
       _loadOlder();
     }
   }
@@ -163,7 +173,10 @@ class _ChatPageState extends State<ChatPage> {
         _hasMoreOlder = false;
       } else {
         final existing = _messages.map((m) => m.id).toSet();
-        final merged = [...older.where((m) => !existing.contains(m.id)), ..._messages];
+        final merged = [
+          ...older.where((m) => !existing.contains(m.id)),
+          ..._messages,
+        ];
         merged.sort((a, b) => a.createdAt.compareTo(b.createdAt));
         setState(() => _messages = merged);
       }
@@ -174,28 +187,48 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _sendText() async {
     final text = _controller.text.trim();
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message cannot be empty.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Message cannot be empty.')));
       return;
     }
     if (text.length > 1000) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message must be 1000 characters or less.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Message must be 1000 characters or less.'),
+        ),
+      );
       return;
     }
     if (_isClosed) return;
     setState(() => _isSending = true);
     try {
       final msg = _isGroup
-          ? await _service.sendGroupMessage(_contextId, type: 'text', content: text)
-          : await _service.sendShipmentMessage(_contextId, type: 'text', content: text);
+          ? await _service.sendGroupMessage(
+              _contextId,
+              type: 'text',
+              content: text,
+            )
+          : await _service.sendShipmentMessage(
+              _contextId,
+              type: 'text',
+              content: text,
+            );
       if (!mounted) return;
       if (!_messages.any((m) => m.id == msg.id)) {
         setState(() => _messages = [..._messages, msg]);
       }
       _controller.clear();
     } on ShipmentApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_mapError(e.code))));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_mapError(e.code))));
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     } finally {
       if (mounted) setState(() => _isSending = false);
     }
@@ -205,20 +238,43 @@ class _ChatPageState extends State<ChatPage> {
     if (_isClosed) return;
     try {
       final permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Location permission denied.')));
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Location permission denied.')),
+          );
+        }
         return;
       }
       final pos = await Geolocator.getCurrentPosition();
       final msg = _isGroup
-          ? await _service.sendGroupMessage(_contextId, type: 'location', lat: pos.latitude, lng: pos.longitude)
-          : await _service.sendShipmentMessage(_contextId, type: 'location', lat: pos.latitude, lng: pos.longitude);
+          ? await _service.sendGroupMessage(
+              _contextId,
+              type: 'location',
+              lat: pos.latitude,
+              lng: pos.longitude,
+            )
+          : await _service.sendShipmentMessage(
+              _contextId,
+              type: 'location',
+              lat: pos.latitude,
+              lng: pos.longitude,
+            );
       if (!mounted) return;
-      if (!_messages.any((m) => m.id == msg.id)) setState(() => _messages = [..._messages, msg]);
+      if (!_messages.any((m) => m.id == msg.id)) {
+        setState(() => _messages = [..._messages, msg]);
+      }
     } on ShipmentApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_mapError(e.code))));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_mapError(e.code))));
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -229,26 +285,51 @@ class _ChatPageState extends State<ChatPage> {
     final bytes = await file.readAsBytes();
     final contentType = _contentType(file.name, bytes);
     if (contentType == null) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unsupported image type.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unsupported image type.')),
+        );
+      }
       return;
     }
     if (bytes.length > 5 * 1024 * 1024) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Image must be under 5 MB.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Image must be under 5 MB.')),
+        );
+      }
       return;
     }
     try {
-      final url = _isGroup
-          ? await _service.uploadGroupPhoto(_contextId, bytes, contentType)
-          : await _service.uploadShipmentPhoto(_contextId, bytes, contentType);
-      final msg = _isGroup
-          ? await _service.sendGroupMessage(_contextId, type: 'image', content: url)
-          : await _service.sendShipmentMessage(_contextId, type: 'image', content: url);
+      final ChatMessage msg;
+      if (_isGroup) {
+        msg = await _service.uploadGroupPhoto(_contextId, bytes, contentType);
+      } else {
+        final url = await _service.uploadShipmentPhoto(
+          _contextId,
+          bytes,
+          contentType,
+        );
+        msg = await _service.sendShipmentMessage(
+          _contextId,
+          type: 'image',
+          content: url,
+        );
+      }
       if (!mounted) return;
-      if (!_messages.any((m) => m.id == msg.id)) setState(() => _messages = [..._messages, msg]);
+      if (!_messages.any((m) => m.id == msg.id)) {
+        setState(() => _messages = [..._messages, msg]);
+      }
     } on ShipmentApiException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_mapError(e.code))));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_mapError(e.code))));
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     }
   }
 
@@ -257,8 +338,15 @@ class _ChatPageState extends State<ChatPage> {
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
     if (lower.endsWith('.png')) return 'image/png';
     if (lower.endsWith('.webp')) return 'image/webp';
-    if (bytes.length >= 3 && bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) return 'image/jpeg';
-    if (bytes.length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50) return 'image/png';
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff) {
+      return 'image/jpeg';
+    }
+    if (bytes.length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50) {
+      return 'image/png';
+    }
     return null;
   }
 
@@ -314,7 +402,10 @@ class _ChatPageState extends State<ChatPage> {
               width: double.infinity,
               color: Colors.grey.shade200,
               padding: const EdgeInsets.all(8),
-              child: Text(_closedReason ?? 'Chat is closed', textAlign: TextAlign.center),
+              child: Text(
+                _closedReason ?? 'Chat is closed',
+                textAlign: TextAlign.center,
+              ),
             ),
           if (widget.readOnly && !_isClosed)
             Container(
@@ -331,33 +422,45 @@ class _ChatPageState extends State<ChatPage> {
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
-                    ? Center(child: Text(_error!))
-                    : _messages.isEmpty
-                        ? const Center(child: Text('No messages yet.'))
-                        : ListView.builder(
-                            controller: _scrollController,
-                            itemCount: _messages.length,
-                            itemBuilder: (ctx, i) => _buildMessage(_messages[i]),
-                          ),
+                ? Center(child: Text(_error!))
+                : _messages.isEmpty
+                ? const Center(child: Text('No messages yet.'))
+                : ListView.builder(
+                    controller: _scrollController,
+                    itemCount: _messages.length,
+                    itemBuilder: (ctx, i) => _buildMessage(_messages[i]),
+                  ),
           ),
           if (showInputBar)
             Padding(
               padding: const EdgeInsets.all(8),
               child: Row(
                 children: [
-                  IconButton(onPressed: _shareLocation, icon: const Icon(Icons.location_on)),
-                  IconButton(onPressed: _uploadPhoto, icon: const Icon(Icons.photo)),
+                  IconButton(
+                    onPressed: _shareLocation,
+                    icon: const Icon(Icons.location_on),
+                  ),
+                  IconButton(
+                    onPressed: _uploadPhoto,
+                    icon: const Icon(Icons.photo),
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _controller,
                       maxLength: 1000,
-                      decoration: const InputDecoration(hintText: 'Type a message'),
+                      decoration: const InputDecoration(
+                        hintText: 'Type a message',
+                      ),
                     ),
                   ),
                   IconButton(
                     onPressed: _isSending ? null : _sendText,
                     icon: _isSending
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(Icons.send),
                   ),
                 ],
@@ -384,7 +487,12 @@ class _ChatPageState extends State<ChatPage> {
           children: [
             if (m.messageType == 'text' && m.content != null) Text(m.content!),
             if (m.messageType == 'image' && m.content != null)
-              Image.network(m.content!, width: 200, height: 200, fit: BoxFit.cover),
+              Image.network(
+                m.content!,
+                width: 200,
+                height: 200,
+                fit: BoxFit.cover,
+              ),
             if (m.messageType == 'location' && m.lat != null && m.lng != null)
               Text('Location: ${m.lat}, ${m.lng}'),
             const SizedBox(height: 4),

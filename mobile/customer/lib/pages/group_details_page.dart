@@ -3,13 +3,13 @@ import 'package:main/models/shipment_group.dart';
 import 'package:main/services/language_service.dart';
 import 'package:main/services/shipment_group_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/pages/chat_page.dart';
 import 'package:main/pages/group_tracking_page.dart';
+import 'package:main/pages/group_quotes_page.dart';
+import 'package:main/pages/rating_page.dart';
 
 class GroupDetailsPage extends StatefulWidget {
-  const GroupDetailsPage({
-    super.key,
-    required this.groupId,
-  });
+  const GroupDetailsPage({super.key, required this.groupId});
 
   final String groupId;
 
@@ -22,6 +22,151 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
   ShipmentGroup? _group;
   bool _isLoading = true;
   String? _error;
+
+  Future<void> _openQuotes() async {
+    final group = _group;
+    if (group == null || _isLoading) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupQuotesPage(
+          groupId: group.id,
+          pickupType: group.pickupType ?? 'now',
+          pickupAt: group.pickupWindowStart,
+          onDriverRequested: _loadGroup,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _requestDriver() async {
+    if (_isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      await _service.requestDriver(widget.groupId);
+      if (mounted) await _loadGroup();
+    } on ShipmentGroupException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _withdrawPrice() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Withdraw accepted price?'),
+        content: const Text(
+          'Withdrawing the price lets you edit the group and request new quotes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep price'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Withdraw price'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      _group = await _service.withdrawPrice(widget.groupId);
+    } on ShipmentGroupException catch (error) {
+      _error = error.message;
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _cancelGroup() async {
+    final group = _group;
+    if (group == null || _isLoading || !group.isCancellable) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel group order?'),
+        content: const Text(
+          'This cancels the group order and all of its remaining stops.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep order'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _submitGroupCancellation();
+  }
+
+  Future<void> _submitGroupCancellation({bool acceptFee = false}) async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      await _service.cancelGroup(groupId: widget.groupId, acceptFee: acceptFee);
+      if (mounted) await _loadGroup();
+    } on ShipmentGroupException catch (error) {
+      if (error.code == 'CANCEL_FEE' && !acceptFee && mounted) {
+        setState(() => _isLoading = false);
+        final fee = error.details?['fee']?.toString();
+        final perStop = error.details?['feePerStop']?.toString();
+        final stops = error.details?['stops']?.toString();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Cancellation fee'),
+            content: Text(
+              'Cancelling now costs ${fee ?? 'an amount returned by the server'}'
+              '${perStop == null ? '' : ' ($perStop per stop)'}'
+              '${stops == null ? '' : ' for $stops stops'}. Continue?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Keep order'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Accept fee and cancel'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true && mounted) {
+          await _submitGroupCancellation(acceptFee: true);
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _error = error.code == 'CARGO_LOADED'
+                ? 'The cargo has been loaded. Please contact support to cancel this order.'
+                : error.message;
+            _isLoading = false;
+          });
+        }
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -62,22 +207,25 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         elevation: 0,
         leading: const BackButton(),
         title: const Text('Group Order Details'),
+        actions: [
+          IconButton(
+            onPressed: _isLoading ? null : _loadGroup,
+            tooltip: 'Refresh group order',
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: _buildBody(isArabic),
-            ),
-          ],
-        ),
+        child: Column(children: [Expanded(child: _buildBody(isArabic))]),
       ),
     );
   }
 
   Widget _buildBody(bool isArabic) {
     if (_isLoading && _group == null) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.accent));
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.accent),
+      );
     }
 
     if (_error != null) {
@@ -95,7 +243,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         isArabic: isArabic,
         icon: Icons.local_shipping_outlined,
         title: isArabic ? 'الطلب غير موجود' : 'Order not found',
-        message: isArabic ? 'لم يتم العثور على هذا الطلب' : 'This order could not be found',
+        message: isArabic
+            ? 'لم يتم العثور على هذا الطلب'
+            : 'This order could not be found',
         onRetry: _loadGroup,
       );
     }
@@ -108,6 +258,16 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           children: [
             _StatusBadge(status: _group!.status),
+            if (_group!.pickupType == 'scheduled' && _group!.driver == null)
+              Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'هنعيّنلك سواق قبل الميعاد',
+                  textDirection: TextDirection.rtl,
+                  style: AppTypography.bodyMd,
+                  textAlign: TextAlign.right,
+                ),
+              ),
             const SizedBox(height: 24),
             _InfoSection(
               title: isArabic ? 'معلومات الطلب' : 'Order Information',
@@ -138,7 +298,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   _InfoRow(
                     label: isArabic ? 'خصم المجموعة' : 'Group Discount',
                     value: _group!.groupDiscountAmount!,
-                    valueStyle: AppTypography.bodyMd.copyWith(color: AppColors.accent),
+                    valueStyle: AppTypography.bodyMd.copyWith(
+                      color: AppColors.accent,
+                    ),
                   ),
               ],
             ),
@@ -162,7 +324,8 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             const SizedBox(height: 24),
             if (_group!.stops.isNotEmpty)
               _InfoSection(
-                title: '${isArabic ? 'محطات التوصيل' : 'Delivery Stops'} (${_group!.stops.length})',
+                title:
+                    '${isArabic ? 'محطات التوصيل' : 'Delivery Stops'} (${_group!.stops.length})',
                 children: [
                   for (int i = 0; i < _group!.stops.length; i++)
                     _StopInfoRow(stop: _group!.stops[i], index: i + 1),
@@ -175,7 +338,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 children: [
                   _InfoRow(
                     label: isArabic ? 'نوع المركبة' : 'Vehicle Type',
-                    value: _group!.acceptedPrice!.vehicleTypeNameEn ?? _group!.acceptedPrice!.vehicleTypeId,
+                    value:
+                        _group!.acceptedPrice!.vehicleTypeNameEn ??
+                        _group!.acceptedPrice!.vehicleTypeId,
                   ),
                   _InfoRow(
                     label: isArabic ? 'المبلغ' : 'Amount',
@@ -194,7 +359,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   if (_group!.acceptedPrice!.acceptedAt != null)
                     _InfoRow(
                       label: isArabic ? 'تاريخ القبول' : 'Accepted At',
-                      value: _formatDateTime(_group!.acceptedPrice!.acceptedAt!),
+                      value: _formatDateTime(
+                        _group!.acceptedPrice!.acceptedAt!,
+                      ),
                     ),
                   if (_group!.acceptedPrice!.expiresAt != null)
                     _InfoRow(
@@ -204,33 +371,29 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 ],
               ),
             const SizedBox(height: 24),
-            if (_group!.trip != null)
+            if (_group!.driver != null || _group!.vehicle != null)
               _InfoSection(
                 title: isArabic ? 'معلومات الرحلة' : 'Trip Information',
                 children: [
-                  _InfoRow(
-                    label: isArabic ? 'حالة الرحلة' : 'Trip Status',
-                    value: _group!.trip!.status,
-                  ),
-                  if (_group!.trip!.driverName != null)
+                  if (_group!.driver?.name.isNotEmpty == true)
                     _InfoRow(
                       label: isArabic ? 'اسم السائق' : 'Driver Name',
-                      value: _group!.trip!.driverName!,
+                      value: _group!.driver!.name,
                     ),
-                  if (_group!.trip!.driverPhone != null)
+                  if (_group!.driver?.phone != null)
                     _InfoRow(
                       label: isArabic ? 'هاتف السائق' : 'Driver Phone',
-                      value: _group!.trip!.driverPhone!,
+                      value: _group!.driver!.phone!,
                     ),
-                  if (_group!.trip!.vehicleTypeId != null)
+                  if (_group!.vehicle?.vehicleTypeId != null)
                     _InfoRow(
                       label: isArabic ? 'نوع المركبة' : 'Vehicle Type',
-                      value: _group!.trip!.vehicleTypeId!,
+                      value: _group!.vehicle!.vehicleTypeId!,
                     ),
-                  if (_group!.trip!.plateNumber != null)
+                  if (_group!.vehicle?.plateNumber != null)
                     _InfoRow(
                       label: isArabic ? 'لوحة المركبة' : 'Plate Number',
-                      value: _group!.trip!.plateNumber!,
+                      value: _group!.vehicle!.plateNumber!,
                     ),
                 ],
               ),
@@ -240,8 +403,9 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => GroupTrackingPage(groupId: widget.groupId),
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          GroupTrackingPage(groupId: widget.groupId),
                     ),
                   ),
                   icon: const Icon(Icons.gps_fixed),
@@ -256,6 +420,78 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   ),
                 ),
               ),
+            if (_group!.chat != null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ChatPage(
+                      shipmentId: '',
+                      groupId: _group!.id,
+                      readOnly: _group!.chat?['open'] != true,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: Text(isArabic ? 'محادثة السائق' : 'Group chat'),
+              ),
+            ],
+            if (_group!.canReview && _group!.myReview == null) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => RatingPage(
+                      shipmentId: '',
+                      groupId: _group!.id,
+                      isGroup: true,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.star_outline),
+                label: Text(isArabic ? 'قيّم الطلب' : 'Review group order'),
+              ),
+            ],
+            if (_group!.status == 'draft' &&
+                _group!.acceptedPrice == null &&
+                _group!.stops.length >= 2 &&
+                _group!.stops.every((stop) => stop.photos.isNotEmpty)) ...[
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                onPressed: _isLoading ? null : _openQuotes,
+                icon: const Icon(Icons.local_offer_outlined),
+                label: Text(isArabic ? 'طلب عروض أسعار' : 'Request quotes'),
+              ),
+            ],
+            if (_group!.status == 'draft' && _group!.acceptedPrice != null) ...[
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                onPressed: _isLoading ? null : _requestDriver,
+                icon: const Icon(Icons.local_shipping_outlined),
+                label: Text(isArabic ? 'اطلب سواق' : 'Request a driver'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: _isLoading ? null : _withdrawPrice,
+                child: Text(
+                  isArabic ? 'سحب السعر المقبول' : 'Withdraw accepted price',
+                ),
+              ),
+            ],
+            if (_group!.isCancellable) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _isLoading ? null : _cancelGroup,
+                icon: const Icon(
+                  Icons.cancel_outlined,
+                  color: AppColors.accent,
+                ),
+                label: Text(
+                  isArabic ? 'إلغاء الطلب المجمع' : 'Cancel group order',
+                  style: const TextStyle(color: AppColors.accent),
+                ),
+              ),
+            ],
             if (_group!.timeline.isNotEmpty) ...[
               const SizedBox(height: 24),
               _InfoSection(
@@ -285,11 +521,25 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 80, color: AppColors.darkGreen.withValues(alpha: 0.3)),
+            Icon(
+              icon,
+              size: 80,
+              color: AppColors.darkGreen.withValues(alpha: 0.3),
+            ),
             const SizedBox(height: 24),
-            Text(title, style: AppTypography.headingSm.copyWith(color: AppColors.darkGreen), textAlign: TextAlign.center),
+            Text(
+              title,
+              style: AppTypography.headingSm.copyWith(
+                color: AppColors.darkGreen,
+              ),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 12),
-            Text(message, style: AppTypography.bodyMd.copyWith(color: AppColors.gray), textAlign: TextAlign.center),
+            Text(
+              message,
+              style: AppTypography.bodyMd.copyWith(color: AppColors.gray),
+              textAlign: TextAlign.center,
+            ),
             if (onRetry != null) ...[
               const SizedBox(height: 24),
               SizedBox(
@@ -300,10 +550,15 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.darkGreen,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     elevation: 0,
                   ),
-                  child: Text(isArabic ? 'إعادة المحاولة' : 'Retry', style: AppTypography.buttonLabel),
+                  child: Text(
+                    isArabic ? 'إعادة المحاولة' : 'Retry',
+                    style: AppTypography.buttonLabel,
+                  ),
                 ),
               ),
             ],
@@ -434,9 +689,7 @@ class _InfoSection extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppColors.borderLight),
           ),
-          child: Column(
-            children: children,
-          ),
+          child: Column(children: children),
         ),
       ],
     );
@@ -444,11 +697,7 @@ class _InfoSection extends StatelessWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-    this.valueStyle,
-  });
+  const _InfoRow({required this.label, required this.value, this.valueStyle});
 
   final String label;
   final String value;
@@ -469,10 +718,7 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Text(
-              value,
-              style: valueStyle ?? AppTypography.bodyMd,
-            ),
+            child: Text(value, style: valueStyle ?? AppTypography.bodyMd),
           ),
         ],
       ),
@@ -524,7 +770,10 @@ class _StopInfoRow extends StatelessWidget {
                 if (stop.status != null)
                   Container(
                     margin: const EdgeInsets.only(top: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: _statusColor(stop.status!).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(4),
@@ -592,12 +841,16 @@ class _TimelineRow extends StatelessWidget {
                   children: [
                     Text(
                       entry.to,
-                      style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w600),
+                      style: AppTypography.bodyMd.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Text(
                       '← ${entry.from}',
-                      style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.gray,
+                      ),
                     ),
                   ],
                 ),

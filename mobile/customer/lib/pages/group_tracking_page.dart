@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/models/shipment_group.dart';
@@ -7,10 +8,7 @@ import 'package:main/services/shipment_group_service.dart';
 import 'package:main/theme/app_theme.dart';
 
 class GroupTrackingPage extends StatefulWidget {
-  const GroupTrackingPage({
-    super.key,
-    required this.groupId,
-  });
+  const GroupTrackingPage({super.key, required this.groupId});
 
   final String groupId;
 
@@ -35,7 +33,10 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
 
   void _startPolling() {
     _pollingTimer?.cancel();
-    _pollingTimer = Timer.periodic(const Duration(seconds: 30), (_) => _loadTracking());
+    _pollingTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => _loadTracking(),
+    );
   }
 
   @override
@@ -56,6 +57,10 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
         _tracking = tracking;
         _isLoading = false;
       });
+      if (tracking.status != 'driver_assigned' &&
+          tracking.status != 'in_progress') {
+        _pollingTimer?.cancel();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -74,12 +79,8 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
       body: SafeArea(
         child: Column(
           children: [
-            AppPageHeader(
-              title: isArabic ? 'تتبع الطلب' : 'Track Order',
-            ),
-            Expanded(
-              child: _buildBody(isArabic),
-            ),
+            AppPageHeader(title: isArabic ? 'تتبع الطلب' : 'Track Order'),
+            Expanded(child: _buildBody(isArabic)),
           ],
         ),
       ),
@@ -88,7 +89,9 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
 
   Widget _buildBody(bool isArabic) {
     if (_isLoading && _tracking == null) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.accent));
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.accent),
+      );
     }
 
     if (_error != null) {
@@ -106,7 +109,9 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
         isArabic: isArabic,
         icon: Icons.gps_off_outlined,
         title: isArabic ? 'لا توجد بيانات تتبع' : 'No tracking data',
-        message: isArabic ? 'معلومات التتبع غير متاحة حالياً' : 'Tracking information is currently unavailable',
+        message: isArabic
+            ? 'معلومات التتبع غير متاحة حالياً'
+            : 'Tracking information is currently unavailable',
       );
     }
 
@@ -118,26 +123,32 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           children: [
             _TrackingHeader(
-              groupStatus: _tracking!.groupStatus,
-              tripStatus: _tracking!.tripStatus,
+              groupStatus: _tracking!.status,
+              tripStatus: _tracking!.stops
+                  .where((stop) => stop.tripStatus != null)
+                  .firstOrNull
+                  ?.tripStatus,
               signal: _tracking!.signal,
-              nextStop: _tracking!.nextStop,
+              nextStop: _tracking!.stops
+                  .where((stop) => stop.nextStop != null)
+                  .firstOrNull
+                  ?.nextStop,
               isArabic: isArabic,
             ),
             const SizedBox(height: 24),
             if (_tracking!.driverLocation != null)
               _DriverLocationCard(
                 location: _tracking!.driverLocation!,
-                accuracyM: _tracking!.driverAccuracyM,
-                distanceToNextStopM: _tracking!.distanceToNextStopM,
+                accuracyM: _tracking!.driverLocation!.accuracyM,
+                distanceToNextStopM: _tracking!.stops
+                    .where((stop) => stop.distanceToNextStopM != null)
+                    .firstOrNull
+                    ?.distanceToNextStopM,
                 isArabic: isArabic,
               ),
             const SizedBox(height: 24),
             if (_tracking!.stops.isNotEmpty)
-              _StopsProgressCard(
-                stops: _tracking!.stops,
-                isArabic: isArabic,
-              ),
+              _StopsProgressCard(stops: _tracking!.stops, isArabic: isArabic),
           ],
         ),
       ),
@@ -157,11 +168,25 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 80, color: AppColors.darkGreen.withValues(alpha: 0.3)),
+            Icon(
+              icon,
+              size: 80,
+              color: AppColors.darkGreen.withValues(alpha: 0.3),
+            ),
             const SizedBox(height: 24),
-            Text(title, style: AppTypography.headingSm.copyWith(color: AppColors.darkGreen), textAlign: TextAlign.center),
+            Text(
+              title,
+              style: AppTypography.headingSm.copyWith(
+                color: AppColors.darkGreen,
+              ),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 12),
-            Text(message, style: AppTypography.bodyMd.copyWith(color: AppColors.gray), textAlign: TextAlign.center),
+            Text(
+              message,
+              style: AppTypography.bodyMd.copyWith(color: AppColors.gray),
+              textAlign: TextAlign.center,
+            ),
             if (onRetry != null) ...[
               const SizedBox(height: 24),
               SizedBox(
@@ -172,10 +197,15 @@ class _GroupTrackingPageState extends State<GroupTrackingPage> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.darkGreen,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     elevation: 0,
                   ),
-                  child: Text(isArabic ? 'إعادة المحاولة' : 'Retry', style: AppTypography.buttonLabel),
+                  child: Text(
+                    isArabic ? 'إعادة المحاولة' : 'Retry',
+                    style: AppTypography.buttonLabel,
+                  ),
                 ),
               ),
             ],
@@ -216,7 +246,10 @@ class _TrackingHeader extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: _statusColor(groupStatus).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
@@ -233,7 +266,10 @@ class _TrackingHeader extends StatelessWidget {
               if (tripStatus != null && tripStatus!.isNotEmpty) ...[
                 const SizedBox(width: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: _tripStatusColor(tripStatus!).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
@@ -265,7 +301,9 @@ class _TrackingHeader extends StatelessWidget {
                       ? (isArabic ? 'السائق متصل' : 'Driver Online')
                       : (isArabic ? 'السائق غير متصل' : 'Driver Offline'),
                   style: AppTypography.bodySm.copyWith(
-                    color: signal == 'online' ? AppColors.darkGreen : Colors.red,
+                    color: signal == 'online'
+                        ? AppColors.darkGreen
+                        : Colors.red,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -276,12 +314,18 @@ class _TrackingHeader extends StatelessWidget {
             const SizedBox(height: 12),
             Row(
               children: [
-                const Icon(Icons.location_on_outlined, size: 16, color: AppColors.darkGreen),
+                const Icon(
+                  Icons.location_on_outlined,
+                  size: 16,
+                  color: AppColors.darkGreen,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '${isArabic ? 'المحطة التالية' : 'Next Stop'}: $nextStop',
-                    style: AppTypography.bodyMd.copyWith(fontWeight: FontWeight.w500),
+                    style: AppTypography.bodyMd.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -450,7 +494,11 @@ class _DriverLocationCard extends StatelessWidget {
                   color: AppColors.accent.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.person_pin_circle, color: AppColors.accent, size: 24),
+                child: const Icon(
+                  Icons.person_pin_circle,
+                  color: AppColors.accent,
+                  size: 24,
+                ),
               ),
               const SizedBox(width: 12),
               Text(
@@ -460,21 +508,22 @@ class _DriverLocationCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          if (location.address.isNotEmpty) ...[
-            Row(
-              children: [
-                const Icon(Icons.location_on_outlined, size: 18, color: AppColors.gray),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    location.address,
-                    style: AppTypography.bodyMd,
-                  ),
+          Row(
+            children: [
+              const Icon(
+                Icons.location_on_outlined,
+                size: 18,
+                color: AppColors.gray,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${location.latitude.toStringAsFixed(5)}, ${location.longitude.toStringAsFixed(5)}',
+                  style: AppTypography.bodyMd,
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
+              ),
+            ],
+          ),
           Row(
             children: [
               const Icon(Icons.gps_fixed, size: 18, color: AppColors.gray),
@@ -502,7 +551,11 @@ class _DriverLocationCard extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(Icons.directions_car, size: 18, color: AppColors.darkGreen),
+                const Icon(
+                  Icons.directions_car,
+                  size: 18,
+                  color: AppColors.darkGreen,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   '${isArabic ? 'المسافة للمحطة التالية' : 'Distance to next stop'}: ${_formatDistance(distanceToNextStopM!)}',
@@ -528,10 +581,7 @@ class _DriverLocationCard extends StatelessWidget {
 }
 
 class _StopsProgressCard extends StatelessWidget {
-  const _StopsProgressCard({
-    required this.stops,
-    required this.isArabic,
-  });
+  const _StopsProgressCard({required this.stops, required this.isArabic});
 
   final List<GroupStopTracking> stops;
   final bool isArabic;
@@ -630,11 +680,7 @@ class _StopProgressItem extends StatelessWidget {
                     ],
                   ),
                   child: Center(
-                    child: Icon(
-                      statusIcon,
-                      color: AppColors.white,
-                      size: 16,
-                    ),
+                    child: Icon(statusIcon, color: AppColors.white, size: 16),
                   ),
                 ),
                 if (!isLast)
@@ -657,7 +703,10 @@ class _StopProgressItem extends StatelessWidget {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: statusColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(4),
@@ -682,12 +731,28 @@ class _StopProgressItem extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      stop.address,
+                      stop.address ?? 'Stop ${stop.stopId}',
                       style: AppTypography.bodyMd.copyWith(
-                        fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
-                        color: isCurrent ? AppColors.accent : AppColors.darkGreen,
+                        fontWeight: isCurrent
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        color: isCurrent
+                            ? AppColors.accent
+                            : AppColors.darkGreen,
                       ),
                     ),
+                    if (stop.tripStatus != null || stop.nextStop != null)
+                      Text(
+                        [
+                          if (stop.tripStatus != null) stop.tripStatus!,
+                          if (stop.nextStop != null) stop.nextStop!,
+                          if (stop.distanceToNextStopM != null)
+                            '${stop.distanceToNextStopM} m',
+                        ].join(' · '),
+                        style: AppTypography.bodyXs.copyWith(
+                          color: AppColors.gray,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -697,5 +762,4 @@ class _StopProgressItem extends StatelessWidget {
       ],
     );
   }
-
 }

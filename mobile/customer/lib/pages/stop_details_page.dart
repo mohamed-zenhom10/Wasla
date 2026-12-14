@@ -1,14 +1,18 @@
 import 'dart:async';
 
+import 'package:country_code_picker/country_code_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:main/components/cargo_components.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/models/shipment_group.dart';
 import 'package:main/pages/location_picker_page.dart';
 import 'package:main/pages/stop_photo_page.dart';
+import 'package:main/services/international_phone_number.dart';
 import 'package:main/services/shipment_group_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 
 class StopDetailsPage extends StatefulWidget {
   const StopDetailsPage({
@@ -39,6 +43,9 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   // Location fields (for the stop/dropoff location)
   final _addressController = TextEditingController();
   final _cargoDescriptionController = TextEditingController();
+  final _recipientNameController = TextEditingController();
+  late final TextEditingController _recipientPhoneController;
+  IsoCode _recipientPhoneCountry = IsoCode.EG;
   LatLng? _locationPoint;
 
   // Cargo category
@@ -71,6 +78,7 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   @override
   void initState() {
     super.initState();
+    _recipientPhoneController = TextEditingController();
     _loadCargoCategories();
     if (widget.stop != null) {
       _populateFromStop(widget.stop!);
@@ -101,6 +109,18 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   void _populateFromStop(GroupStop stop) {
     _addressController.text = stop.address;
     _cargoDescriptionController.text = stop.cargoDescription ?? '';
+    _recipientNameController.text =
+        stop.recipientName ?? stop.recipient?.name ?? '';
+    final phone = InternationalPhoneNumber.split(
+      stop.recipientPhone ?? stop.recipient?.phone ?? '',
+    );
+    if (phone != null) {
+      _recipientPhoneCountry = phone.country;
+      _recipientPhoneController.text = phone.nationalNumber;
+    } else {
+      _recipientPhoneController.text =
+          stop.recipientPhone ?? stop.recipient?.phone ?? '';
+    }
     _selectedCargoCategoryId = stop.cargoCategoryId;
     _itemCountController.text = stop.itemCount?.toString() ?? '';
     _weightController.text = stop.weightKg?.toString() ?? '';
@@ -114,6 +134,8 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
   void dispose() {
     _addressController.dispose();
     _cargoDescriptionController.dispose();
+    _recipientNameController.dispose();
+    _recipientPhoneController.dispose();
     _itemCountController.dispose();
     _weightController.dispose();
     super.dispose();
@@ -138,6 +160,13 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
 
   Future<void> _saveAndNavigateToPhotos() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedCargoCategoryId == null ||
+        !_cargoCategories.any(
+          (category) => category.id == _selectedCargoCategoryId,
+        )) {
+      _showError('Choose a cargo category.', field: 'cargoCategoryId');
+      return;
+    }
     if (_locationPoint == null) {
       _showError('Please select a stop location', field: 'address');
       return;
@@ -165,12 +194,18 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
         sizeOptionId: _selectedSizeOptionId,
         isFragile: _isFragile,
         weightKg: weightKg,
-        sequence: widget.stop?.sequence ?? 1,
-        photos: [],
+        order: widget.stop?.order ?? 1,
+        photos: widget.stop?.photos ?? const [],
         cargoCategoryId: _selectedCargoCategoryId,
         paymentMethod: widget.paymentMethod,
         farePaidBy: widget.farePaidBy,
-        // recipient field not supported by backend (INVALID_INPUT: recipient is not a known field)
+        recipientName: _recipientNameController.text.trim(),
+        recipientPhone:
+            InternationalPhoneNumber.toE164(
+              _recipientPhoneController.text,
+              _recipientPhoneCountry,
+            ) ??
+            '',
       );
 
       GroupStop savedStop;
@@ -268,6 +303,8 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.next,
               maxLines: 2,
+              validator: (value) =>
+                  (value ?? '').trim().isEmpty ? 'Describe the cargo' : null,
             ),
 
             const SizedBox(height: 24),
@@ -293,6 +330,20 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
 
             const SizedBox(height: 12),
 
+            _LabeledInput(
+              label: 'Recipient Name',
+              controller: _recipientNameController,
+              icon: Icons.person_outline,
+              keyboardType: TextInputType.name,
+              textInputAction: TextInputAction.next,
+              validator: (value) => (value ?? '').trim().isEmpty
+                  ? 'Enter the recipient name'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            _recipientPhoneField(),
+            const SizedBox(height: 24),
+
             // Number of items
             _LabeledInput(
               label: 'Number of Items',
@@ -315,16 +366,15 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Approximate Cargo Size',
-                    style: AppTypography.labelMd,
-                  ),
+                  Text('Approximate Cargo Size', style: AppTypography.labelMd),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     initialValue:
-                        _sizeOptions.any((size) => size.id == _selectedSizeOptionId)
-                            ? _selectedSizeOptionId
-                            : null,
+                        _sizeOptions.any(
+                          (size) => size.id == _selectedSizeOptionId,
+                        )
+                        ? _selectedSizeOptionId
+                        : null,
                     isExpanded: true,
                     decoration: InputDecoration(
                       hintText: 'Choose a size',
@@ -340,9 +390,15 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(AppRadius.md),
-                        borderSide: const BorderSide(color: AppColors.accent, width: 2),
+                        borderSide: const BorderSide(
+                          color: AppColors.accent,
+                          width: 2,
+                        ),
                       ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
                     ),
                     style: AppTypography.bodyMd,
                     items: [
@@ -374,13 +430,17 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
               label: 'Weight in kg (optional)',
               controller: _weightController,
               icon: Icons.monitor_weight_outlined,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.next,
               validator: (value) {
                 final text = (value ?? '').trim();
                 if (text.isEmpty) return null;
                 final weight = double.tryParse(text);
-                return weight == null || weight <= 0 ? 'Enter a valid weight' : null;
+                return weight == null || weight <= 0
+                    ? 'Enter a valid weight'
+                    : null;
               },
             ),
 
@@ -390,7 +450,10 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text('Fragile Cargo', style: AppTypography.bodyMd),
-              subtitle: Text('Requires careful handling', style: AppTypography.bodySm),
+              subtitle: Text(
+                'Requires careful handling',
+                style: AppTypography.bodySm,
+              ),
               value: _isFragile,
               onChanged: (value) => setState(() => _isFragile = value),
               activeThumbColor: AppColors.accent,
@@ -427,6 +490,86 @@ class _StopDetailsPageState extends State<StopDetailsPage> {
       ),
     );
   }
+
+  Widget _recipientPhoneField() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Recipient Phone', style: AppTypography.labelMd),
+      const SizedBox(height: 8),
+      Container(
+        decoration: BoxDecoration(
+          color: AppColors.light,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.borderLight),
+        ),
+        child: Row(
+          children: [
+            CountryCodePicker(
+              initialSelection: _recipientPhoneCountry.name,
+              favorite: const ['+20', 'US'],
+              countryFilter: IsoCode.values
+                  .map((country) => country.name)
+                  .toList(growable: false),
+              showCountryOnly: false,
+              showOnlyCountryWhenClosed: false,
+              showDropDownButton: true,
+              showFlag: true,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              textStyle: AppTypography.bodySm,
+              dialogTextStyle: AppTypography.bodySm,
+              searchStyle: AppTypography.bodySm,
+              dialogBackgroundColor: AppColors.white,
+              onChanged: (country) {
+                final code = country.code;
+                if (code == null) return;
+                final matches = IsoCode.values.where(
+                  (item) => item.name == code,
+                );
+                if (matches.isEmpty) return;
+                setState(() => _recipientPhoneCountry = matches.first);
+                _formKey.currentState?.validate();
+              },
+            ),
+            Container(width: 1, height: 28, color: AppColors.borderLight),
+            Expanded(
+              child: TextFormField(
+                controller: _recipientPhoneController,
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                style: AppTypography.bodyMd,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9\s()-]')),
+                ],
+                validator: (value) =>
+                    InternationalPhoneNumber.parse(
+                          value ?? '',
+                          _recipientPhoneCountry,
+                        ) ==
+                        null
+                    ? 'Enter a valid phone number for the selected country'
+                    : null,
+                decoration: InputDecoration(
+                  hintText: 'Phone number',
+                  hintStyle: AppTypography.bodySm.copyWith(
+                    color: AppColors.gray,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 16,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _LocationInput extends StatelessWidget {
@@ -458,8 +601,14 @@ class _LocationInput extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: AppTypography.bodySm.copyWith(color: AppColors.gray),
-            prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.darkGreen),
-            suffixIcon: const Icon(Icons.chevron_right, color: AppColors.darkGreen),
+            prefixIcon: const Icon(
+              Icons.location_on_outlined,
+              color: AppColors.darkGreen,
+            ),
+            suffixIcon: const Icon(
+              Icons.chevron_right,
+              color: AppColors.darkGreen,
+            ),
             filled: true,
             fillColor: AppColors.light,
             border: OutlineInputBorder(
@@ -478,7 +627,10 @@ class _LocationInput extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: const BorderSide(color: AppColors.accent),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
           ),
           validator: validator,
         ),
@@ -536,7 +688,10 @@ class _LabeledInput extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: const BorderSide(color: AppColors.accent, width: 2),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
           ),
         ),
       ],
@@ -577,10 +732,7 @@ class _CargoCategorySelector extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Cargo Category',
-            style: AppTypography.labelMd,
-          ),
+          Text('Cargo Category', style: AppTypography.labelMd),
           const SizedBox(height: 8),
           Container(
             width: double.infinity,
@@ -598,10 +750,7 @@ class _CargoCategorySelector extends StatelessWidget {
                   style: AppTypography.bodySm.copyWith(color: AppColors.accent),
                 ),
                 const SizedBox(height: 8),
-                OutlinedButton(
-                  onPressed: onRetry,
-                  child: const Text('Retry'),
-                ),
+                OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
               ],
             ),
           ),
@@ -612,10 +761,7 @@ class _CargoCategorySelector extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Cargo Category',
-          style: AppTypography.labelMd,
-        ),
+        Text('Cargo Category', style: AppTypography.labelMd),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
           initialValue: selectedCategoryId,
@@ -641,7 +787,10 @@ class _CargoCategorySelector extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: const BorderSide(color: AppColors.accent),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 16,
+            ),
           ),
           items: categories.map((category) {
             return DropdownMenuItem<String>(

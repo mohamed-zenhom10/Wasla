@@ -79,11 +79,18 @@ class _YourActivityPageState extends State<YourActivityPage> {
         status: _status,
         page: shipmentPage,
       );
-      final groupResult = await _groupService.getMyGroups(page: groupPage, status: _status);
+      final groupResult = await _groupService.getMyGroups(
+        page: groupPage,
+        status: _status,
+      );
       if (!mounted) return;
       setState(() {
-        _shipments = reset ? shipmentResult.shipments : [..._shipments, ...shipmentResult.shipments];
-        _groups = reset ? groupResult.groups : [..._groups, ...groupResult.groups];
+        _shipments = reset
+            ? shipmentResult.shipments
+            : [..._shipments, ...shipmentResult.shipments];
+        _groups = reset
+            ? groupResult.groups
+            : [..._groups, ...groupResult.groups];
         _shipmentPage = shipmentResult.page;
         _groupPage = groupResult.page;
         _shipmentHasMore = shipmentResult.hasMore;
@@ -121,10 +128,10 @@ class _YourActivityPageState extends State<YourActivityPage> {
                     style: AppTypography.bodyMd,
                     items: [
                       for (final status in _statuses)
-                    DropdownMenuItem(
-                      value: status,
-                      child: Text(_statusLabel(status)),
-                    ),
+                        DropdownMenuItem(
+                          value: status,
+                          child: Text(_statusLabel(status)),
+                        ),
                     ],
                     onChanged: widget.isPreview
                         ? null
@@ -158,17 +165,16 @@ class _YourActivityPageState extends State<YourActivityPage> {
                       onRetry: () => _load(reset: true),
                     )
                   else if (_loaded && _shipments.isEmpty && _groups.isEmpty)
-                    const _EmptyActivity(message: 'No shipments or group orders found.')
+                    const _EmptyActivity(
+                      message: 'No shipments or group orders found.',
+                    )
                   else if (_isLoading && _shipments.isEmpty && _groups.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(32),
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else
-                    _ActivityList(
-                      shipments: _shipments,
-                      groups: _groups,
-                    ),
+                    _ActivityList(shipments: _shipments, groups: _groups),
                   if (!widget.isPreview && (_shipmentHasMore || _groupHasMore))
                     TextButton(
                       onPressed: _isLoading ? null : () => _load(reset: false),
@@ -193,10 +199,7 @@ class _YourActivityPageState extends State<YourActivityPage> {
 }
 
 class _ActivityList extends StatelessWidget {
-  const _ActivityList({
-    required this.shipments,
-    required this.groups,
-  });
+  const _ActivityList({required this.shipments, required this.groups});
 
   final List<ShipmentListItem> shipments;
   final List<ShipmentGroupListItem> groups;
@@ -244,7 +247,8 @@ class _ActivityItem {
 
   DateTime get sortDate {
     if (shipment != null) {
-      return shipment!.pickupWindowStart ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return shipment!.pickupWindowStart ??
+          DateTime.fromMillisecondsSinceEpoch(0);
     }
     if (group != null) {
       return group!.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -393,19 +397,28 @@ class _GroupOrderCard extends StatelessWidget {
           Text('Pickup: ${item.pickupAddress ?? '—'}'),
           if (item.stopsCount != null && item.stopsCount! > 0)
             Text('${item.stopsCount} stop${item.stopsCount! > 1 ? 's' : ''}'),
-          if (item.nextStop != null)
-            Text('Next: ${item.nextStop}'),
-          if (item.totalAmount != null)
-            Text('Total: ${item.totalAmount}'),
+          if (item.customerAmount != null)
+            Text('Total: ${item.customerAmount}'),
+          if (item.vehicleTypeId != null)
+            Text('Vehicle type: ${item.vehicleTypeId}'),
+          if (item.pickupWindowStart != null &&
+              item.status != 'driver_assigned' &&
+              item.status != 'in_progress' &&
+              item.status != 'delivered' &&
+              item.status != 'cancelled')
+            const Text(
+              'هنعيّنلك سواق قبل الميعاد',
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
+            ),
           const SizedBox(height: 10),
           Row(
             children: [
               const Spacer(),
-              if (item.driverName != null)
-                Text(
-                  'Driver: ${item.driverName}',
-                  style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
-                ),
+              Text(
+                'Created: ${item.createdAt?.toLocal().toString().split(' ').first ?? '—'}',
+                style: AppTypography.bodyXs.copyWith(color: AppColors.gray),
+              ),
             ],
           ),
         ],
@@ -415,10 +428,7 @@ class _GroupOrderCard extends StatelessWidget {
 }
 
 class _ChatBadgeButton extends StatefulWidget {
-  const _ChatBadgeButton({
-    required this.shipmentId,
-    this.chat,
-  });
+  const _ChatBadgeButton({required this.shipmentId, this.chat});
 
   final String shipmentId;
   final Map<String, dynamic>? chat;
@@ -479,8 +489,8 @@ class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
     final label = _loading
         ? 'Chat'
         : _unreadCount > 0
-            ? 'Chat ($_unreadCount)'
-            : 'Chat';
+        ? 'Chat ($_unreadCount)'
+        : 'Chat';
 
     return OutlinedButton.icon(
       onPressed: _loading
