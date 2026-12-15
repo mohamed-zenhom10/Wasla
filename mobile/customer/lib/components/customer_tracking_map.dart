@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:main/models/shipment.dart';
+import 'package:main/models/shipment_group.dart';
 import 'package:main/services/tomtom_routing_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,11 +12,24 @@ class CustomerTrackingMap extends StatefulWidget {
     required this.shipment,
     this.tracking,
     this.height = 280,
-  });
+    this.routing,
+  }) : group = null,
+       assert(shipment != null);
 
-  final Shipment shipment;
+  const CustomerTrackingMap.forGroup({
+    super.key,
+    required this.group,
+    this.height = 280,
+    this.routing,
+  }) : shipment = null,
+       tracking = null,
+       assert(group != null);
+
+  final Shipment? shipment;
+  final ShipmentGroup? group;
   final ShipmentTracking? tracking;
   final double height;
+  final TomTomRoutingService? routing;
 
   @override
   State<CustomerTrackingMap> createState() => _CustomerTrackingMapState();
@@ -29,7 +43,7 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
   static const _deliveryColor = Color(0xFFFFC857);
 
   final _mapController = MapController();
-  final _routing = TomTomRoutingService();
+  final _defaultRouting = TomTomRoutingService();
   TomTomRoute? _route;
   String? _routeError;
   bool _loadingRoute = false;
@@ -37,15 +51,85 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
   bool _followDriver = true;
   bool _tileError = false;
   String? _requestedStage;
+  int _groupRouteGeneration = 0;
+  TomTomRoutingService get _routing => widget.routing ?? _defaultRouting;
 
-  ShipmentLocation? get _pickup => widget.shipment.pickup;
-  ShipmentLocation? get _dropoff => widget.shipment.dropoff;
+  ShipmentLocation? get _pickup => widget.shipment?.pickup;
+  ShipmentLocation? get _dropoff => widget.shipment?.dropoff;
   ShipmentLocation? get _driver => widget.tracking?.driverLocation;
+  GroupPickup? get _groupPickup => widget.group?.pickup;
+
+  List<GroupStop> get _orderedGroupStops {
+    final stops = [...?widget.group?.stops];
+    stops.sort((a, b) => a.order.compareTo(b.order));
+    return stops;
+  }
+
+  static LatLng? _validPoint(double latitude, double longitude) {
+    if (!latitude.isFinite ||
+        !longitude.isFinite ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180 ||
+        (latitude == 0 && longitude == 0)) {
+      return null;
+    }
+    return LatLng(latitude, longitude);
+  }
+
+  LatLng? get _groupPickupPoint {
+    final pickup = _groupPickup;
+    if (pickup == null) return null;
+    return _validPoint(pickup.latitude, pickup.longitude);
+  }
+
+  List<({GroupStop stop, LatLng point})> get _groupStopPoints => [
+    for (final stop in _orderedGroupStops)
+      if (_validPoint(stop.latitude, stop.longitude) case final point?)
+        (stop: stop, point: point),
+  ];
+
+  List<LatLng> get _groupPoints => _groupPointsFor(widget);
+
+  List<LatLng> _groupPointsFor(CustomerTrackingMap page) {
+    final group = page.group;
+    if (group == null) return const [];
+    final points = <LatLng>[];
+    final pickup = group.pickup;
+    if (pickup != null) {
+      final point = _validPoint(pickup.latitude, pickup.longitude);
+      if (point != null) points.add(point);
+    }
+    final stops = [...group.stops]..sort((a, b) => a.order.compareTo(b.order));
+    for (final stop in stops) {
+      final point = _validPoint(stop.latitude, stop.longitude);
+      if (point != null) points.add(point);
+    }
+    return points;
+  }
+
+  bool _samePoints(List<LatLng> first, List<LatLng> second) {
+    if (first.length != second.length) return false;
+    for (var index = 0; index < first.length; index++) {
+      if (first[index].latitude != second[index].latitude ||
+          first[index].longitude != second[index].longitude) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool get _hasIncompleteGroupLocations =>
+      widget.group != null &&
+      (_groupPickupPoint == null ||
+          _groupStopPoints.length != _orderedGroupStops.length);
 
   String get _stage {
+    if (widget.group != null) return 'group';
     final nextStop = widget.tracking?.nextStop;
     if (nextStop == 'pickup' || nextStop == 'dropoff') return nextStop!;
-    final status = widget.tracking?.tripStatus ?? widget.shipment.trip?.status;
+    final status = widget.tracking?.tripStatus ?? widget.shipment?.trip?.status;
     if (status == 'assigned' ||
         status == 'heading_to_pickup' ||
         status == 'arrived_at_pickup') {
@@ -89,6 +173,7 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
   String get _stageLabel => switch (_stage) {
     'pickup' => 'Driver heading to pickup',
     'dropoff' => 'Shipment on the way',
+    'group' => 'Group order route',
     _ => 'Shipment route',
   };
 
@@ -104,13 +189,21 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
     final oldStage = _stageFor(oldWidget);
     final locationAppeared =
         oldWidget.tracking?.driverLocation == null && _driver != null;
-    if (oldStage != _stage) {
+    final groupLocationsChanged = !_samePoints(
+      _groupPointsFor(oldWidget),
+      _groupPoints,
+    );
+    if (oldStage != _stage || groupLocationsChanged) {
       _route = null;
       _routeError = null;
       _requestedStage = null;
       _loadingRoute = false;
+      if (groupLocationsChanged) _groupRouteGeneration++;
     }
-    if (oldStage != _stage || locationAppeared) {
+    if (oldStage != _stage || locationAppeared || groupLocationsChanged) {
+      if (groupLocationsChanged) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _fitRoute());
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) => _loadRoute());
     }
     if (_followDriver && _mapReady && _driverPoint != null) {
@@ -123,9 +216,10 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
   }
 
   String _stageFor(CustomerTrackingMap page) {
+    if (page.group != null) return 'group';
     final nextStop = page.tracking?.nextStop;
     if (nextStop == 'pickup' || nextStop == 'dropoff') return nextStop!;
-    final status = page.tracking?.tripStatus ?? page.shipment.trip?.status;
+    final status = page.tracking?.tripStatus ?? page.shipment?.trip?.status;
     if (status == 'assigned' ||
         status == 'heading_to_pickup' ||
         status == 'arrived_at_pickup') {
@@ -140,6 +234,10 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
   }
 
   Future<void> _loadRoute({bool retry = false}) async {
+    if (widget.group != null) {
+      await _loadGroupRoute(retry: retry);
+      return;
+    }
     final stage = _stage;
     final start = _routeStart;
     final end = _routeEnd;
@@ -169,8 +267,82 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
     }
   }
 
+  Future<void> _loadGroupRoute({bool retry = false}) async {
+    final pickup = _groupPickupPoint;
+    final stops = _groupStopPoints;
+    if (pickup == null || stops.isEmpty) return;
+    if (!retry && _requestedStage == 'group') return;
+    final generation = ++_groupRouteGeneration;
+    _requestedStage = 'group';
+    setState(() {
+      _loadingRoute = true;
+      _routeError = null;
+      _route = null;
+    });
+    try {
+      final points = <LatLng>[];
+      var distanceMeters = 0;
+      var travelTimeSeconds = 0;
+      var trafficDelaySeconds = 0;
+      final destinations = stops.map((item) => item.point).toList();
+      var start = pickup;
+      for (final destination in destinations) {
+        if (!mounted || generation != _groupRouteGeneration) return;
+        final segment = await _routing.calculateRoute(
+          start: start,
+          destination: destination,
+        );
+        if (points.isEmpty) {
+          points.addAll(segment.points);
+        } else {
+          points.addAll(segment.points.skip(1));
+        }
+        distanceMeters += segment.distanceMeters;
+        travelTimeSeconds += segment.travelTimeSeconds;
+        trafficDelaySeconds += segment.trafficDelaySeconds;
+        start = destination;
+      }
+      if (!mounted ||
+          widget.group == null ||
+          generation != _groupRouteGeneration) {
+        return;
+      }
+      setState(() {
+        _route = TomTomRoute(
+          points: points,
+          distanceMeters: distanceMeters,
+          travelTimeSeconds: travelTimeSeconds,
+          trafficDelaySeconds: trafficDelaySeconds,
+        );
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fitRoute());
+    } catch (error) {
+      if (!mounted || generation != _groupRouteGeneration) return;
+      setState(() => _routeError = error.toString());
+    } finally {
+      if (mounted && generation == _groupRouteGeneration) {
+        setState(() => _loadingRoute = false);
+      }
+    }
+  }
+
   void _fitRoute() {
-    if (!_mapReady || _route == null || !mounted) return;
+    if (!_mapReady || !mounted) return;
+    if (widget.group != null) {
+      final points = _route?.points ?? _groupPoints;
+      if (points.length > 1) {
+        _mapController.fitCamera(
+          CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints(points),
+            padding: const EdgeInsets.all(38),
+          ),
+        );
+      } else if (points.length == 1) {
+        _mapController.move(points.single, 14);
+      }
+      return;
+    }
+    if (_route == null) return;
     final points = [..._route!.points, ?_driverPoint];
     if (points.length < 2) return;
     _mapController.fitCamera(
@@ -188,6 +360,38 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
 
   List<Marker> get _markers {
     final markers = <Marker>[];
+    if (widget.group != null) {
+      final pickup = _groupPickupPoint;
+      if (pickup != null) {
+        markers.add(
+          Marker(
+            point: pickup,
+            width: 48,
+            height: 58,
+            alignment: Alignment.topCenter,
+            child: const Tooltip(
+              message: 'Pickup',
+              child: _PlacePin(icon: Icons.storefront, color: _pickupColor),
+            ),
+          ),
+        );
+      }
+      for (final item in _groupStopPoints) {
+        markers.add(
+          Marker(
+            point: item.point,
+            width: 48,
+            height: 58,
+            alignment: Alignment.topCenter,
+            child: Tooltip(
+              message: 'Stop ${item.stop.order}',
+              child: _NumberedPlacePin(number: item.stop.order),
+            ),
+          ),
+        );
+      }
+      return markers;
+    }
     final driver = _driverPoint;
     if (driver != null) {
       markers.add(
@@ -244,6 +448,28 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
   }
 
   Future<void> _openInExternalMaps() async {
+    if (widget.group != null) {
+      final pickup = _groupPickupPoint;
+      final stops = _groupStopPoints;
+      if (pickup == null || stops.isEmpty) return;
+      final googleMapsUrl = Uri.https('www.google.com', '/maps/dir/', {
+        'api': '1',
+        'origin': '${pickup.latitude},${pickup.longitude}',
+        'destination':
+            '${stops.last.point.latitude},${stops.last.point.longitude}',
+        if (stops.length > 1)
+          'waypoints': stops
+              .take(stops.length - 1)
+              .map((stop) => '${stop.point.latitude},${stop.point.longitude}')
+              .join('|'),
+        'travelmode': 'driving',
+      });
+      if (await canLaunchUrl(googleMapsUrl)) {
+        await launchUrl(googleMapsUrl, mode: LaunchMode.externalApplication);
+      }
+      return;
+    }
+
     final pickup = _pickup;
     final dropoff = _dropoff;
     if (pickup == null || dropoff == null) return;
@@ -276,13 +502,35 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
   Widget build(BuildContext context) {
     final pickup = _pickup;
     final dropoff = _dropoff;
-    final points = [
-      ?_driverPoint,
-      ?(pickup == null ? null : LatLng(pickup.latitude, pickup.longitude)),
-      ?(dropoff == null ? null : LatLng(dropoff.latitude, dropoff.longitude)),
-    ];
+    final points = widget.group != null
+        ? _groupPoints
+        : [
+            ?_driverPoint,
+            ?(pickup == null
+                ? null
+                : LatLng(pickup.latitude, pickup.longitude)),
+            ?(dropoff == null
+                ? null
+                : LatLng(dropoff.latitude, dropoff.longitude)),
+          ];
     final center =
         _driverPoint ?? (points.isNotEmpty ? points.first : _fallbackCenter);
+
+    if (widget.group != null && points.isEmpty) {
+      return SizedBox(
+        height: widget.height,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(color: _night),
+          child: Center(
+            child: Text(
+              'Group Order location coordinates are unavailable.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white70),
+            ),
+          ),
+        ),
+      );
+    }
 
     return SizedBox(
       height: widget.height,
@@ -399,9 +647,20 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
                 right: 0,
                 child: LinearProgressIndicator(minHeight: 3),
               ),
+            if (_hasIncompleteGroupLocations)
+              const Positioned(
+                top: 60,
+                left: 14,
+                right: 14,
+                child: _MapInfoBadge(
+                  icon: Icons.pin_drop_outlined,
+                  message: 'Some saved Group Order locations are unavailable.',
+                ),
+              ),
             if (!_loadingRoute &&
                 _routeError == null &&
                 _stage != 'shipment' &&
+                _stage != 'group' &&
                 _driverPoint == null)
               const Positioned(
                 top: 60,
@@ -443,7 +702,9 @@ class _CustomerTrackingMapState extends State<CustomerTrackingMap> {
                   stageLabel: _stageLabel,
                 ),
               ),
-            if (_pickup != null && _dropoff != null)
+            if (widget.group != null
+                ? _groupPoints.length > 1
+                : _pickup != null && _dropoff != null)
               Positioned(
                 left: 14,
                 right: 14,
@@ -666,74 +927,76 @@ class _CustomerMapPreviewState extends State<CustomerMapPreview> {
               behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => _isExpanded = true),
               child: FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter:
-                    widget.pickup ?? widget.destination ?? _fallbackCenter,
-                initialZoom: 12,
-                minZoom: 3,
-                maxZoom: 19,
-                interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.all,
-                ),
-                onMapReady: () {
-                  _mapReady = true;
-                  _fitSelection();
-                },
-              ),
-              children: [
-                if (TomTomRoutingService.apiKey.isNotEmpty)
-                  TileLayer(
-                    urlTemplate:
-                        'https://api.tomtom.com/map/1/tile/basic/night/'
-                        '{z}/{x}/{y}.png?view=Unified&tileSize=512&key={key}',
-                    additionalOptions: {'key': TomTomRoutingService.apiKey},
-                    tileDimension: 512,
-                    zoomOffset: -1,
-                    maxNativeZoom: 19,
-                    keepBuffer: 2,
-                    panBuffer: 0,
-                    userAgentPackageName: 'com.wasla.customer',
-                    errorTileCallback: (_, _, _) => _onTileError(),
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter:
+                      widget.pickup ?? widget.destination ?? _fallbackCenter,
+                  initialZoom: 12,
+                  minZoom: 3,
+                  maxZoom: 19,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.all,
                   ),
-                if (_route != null && TomTomRoutingService.apiKey.isNotEmpty)
-                  Opacity(
-                    opacity: 0.58,
-                    child: TileLayer(
+                  onMapReady: () {
+                    _mapReady = true;
+                    _fitSelection();
+                  },
+                ),
+                children: [
+                  if (TomTomRoutingService.apiKey.isNotEmpty)
+                    TileLayer(
                       urlTemplate:
-                          'https://api.tomtom.com/traffic/map/4/tile/flow/relative/'
-                          '{z}/{x}/{y}.png?tileSize=512&key={key}',
+                          'https://api.tomtom.com/map/1/tile/basic/night/'
+                          '{z}/{x}/{y}.png?view=Unified&tileSize=512&key={key}',
                       additionalOptions: {'key': TomTomRoutingService.apiKey},
                       tileDimension: 512,
                       zoomOffset: -1,
-                      maxNativeZoom: 18,
+                      maxNativeZoom: 19,
                       keepBuffer: 2,
                       panBuffer: 0,
                       userAgentPackageName: 'com.wasla.customer',
                       errorTileCallback: (_, _, _) => _onTileError(),
                     ),
-                  ),
-                if (_route case final route?)
-                  PolylineLayer(
-                    polylines: [
-                      Polyline(
-                        points: route.points,
-                        color: _accent,
-                        strokeWidth: 8,
-                        borderStrokeWidth: 2.5,
-                        borderColor: _night,
+                  if (_route != null && TomTomRoutingService.apiKey.isNotEmpty)
+                    Opacity(
+                      opacity: 0.58,
+                      child: TileLayer(
+                        urlTemplate:
+                            'https://api.tomtom.com/traffic/map/4/tile/flow/relative/'
+                            '{z}/{x}/{y}.png?tileSize=512&key={key}',
+                        additionalOptions: {'key': TomTomRoutingService.apiKey},
+                        tileDimension: 512,
+                        zoomOffset: -1,
+                        maxNativeZoom: 18,
+                        keepBuffer: 2,
+                        panBuffer: 0,
+                        userAgentPackageName: 'com.wasla.customer',
+                        errorTileCallback: (_, _, _) => _onTileError(),
                       ),
-                    ],
-                  ),
-                MarkerLayer(markers: _markers),
-              ],
+                    ),
+                  if (_route case final route?)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: route.points,
+                          color: _accent,
+                          strokeWidth: 8,
+                          borderStrokeWidth: 2.5,
+                          borderColor: _night,
+                        ),
+                      ],
+                    ),
+                  MarkerLayer(markers: _markers),
+                ],
               ),
             ),
           ),
           const Positioned(
             top: 14,
             left: 14,
-            child: IgnorePointer(child: _MapBadge(icon: Icons.route, label: 'TomTom map')),
+            child: IgnorePointer(
+              child: _MapBadge(icon: Icons.route, label: 'TomTom map'),
+            ),
           ),
           Positioned(
             top: 14,
@@ -939,6 +1202,40 @@ class _PlacePin extends StatelessWidget {
   );
 }
 
+class _NumberedPlacePin extends StatelessWidget {
+  const _NumberedPlacePin({required this.number});
+
+  final int number;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 48,
+    height: 58,
+    child: Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        const Icon(
+          Icons.location_on,
+          color: Color(0xFFFFC857),
+          size: 40,
+          shadows: [Shadow(color: Colors.white, blurRadius: 7)],
+        ),
+        Positioned(
+          top: 4,
+          child: Text(
+            '$number',
+            style: const TextStyle(
+              color: Color(0xFF0E1721),
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _MapInfoBadge extends StatelessWidget {
   const _MapInfoBadge({required this.icon, required this.message});
 
@@ -1101,31 +1398,31 @@ class _OpenInMapsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: const Color(0xF20E1721),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.open_in_new, size: 16, color: Color(0xFF55E6B1)),
-                const SizedBox(width: 8),
-                const Text(
-                  'Open in Maps',
-                  style: TextStyle(
-                    color: Color(0xFF55E6B1),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+    color: const Color(0xF20E1721),
+    borderRadius: BorderRadius.circular(10),
+    child: InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.open_in_new, size: 16, color: Color(0xFF55E6B1)),
+            const SizedBox(width: 8),
+            const Text(
+              'Open in Maps',
+              style: TextStyle(
+                color: Color(0xFF55E6B1),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _RouteStat extends StatelessWidget {

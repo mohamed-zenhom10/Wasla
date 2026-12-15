@@ -16,6 +16,8 @@ class GroupStopsPage extends StatefulWidget {
     this.initialHelpersCount = 0,
     this.paymentMethod,
     this.farePaidBy,
+    this.recipientPayerName,
+    this.recipientPayerPhone,
   });
 
   final String groupId;
@@ -25,6 +27,8 @@ class GroupStopsPage extends StatefulWidget {
   final int initialHelpersCount;
   final String? paymentMethod;
   final String? farePaidBy;
+  final String? recipientPayerName;
+  final String? recipientPayerPhone;
 
   @override
   State<GroupStopsPage> createState() => _GroupStopsPageState();
@@ -35,7 +39,10 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
   late List<GroupStop> _stops;
   GroupPickup? _pickup;
   int _helpersCount = 0;
+  String? _recipientPayerName;
+  String? _recipientPayerPhone;
   bool _isLoading = true;
+  bool _isSavingDraft = false;
   String? _error;
 
   @override
@@ -44,6 +51,8 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
     _stops = List.from(widget.initialStops);
     _pickup = widget.initialPickup;
     _helpersCount = widget.initialHelpersCount;
+    _recipientPayerName = widget.recipientPayerName;
+    _recipientPayerPhone = widget.recipientPayerPhone;
     _loadStops();
   }
 
@@ -95,6 +104,9 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
       setState(() {
         _stops.add(result);
       });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Stop added successfully')));
     }
   }
 
@@ -116,6 +128,9 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
       setState(() {
         _stops[index] = result;
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Stop updated successfully')),
+      );
     }
   }
 
@@ -151,6 +166,11 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
       setState(() {
         _stops = group.stops;
       });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Stop removed successfully')),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       if (mounted) {
@@ -205,6 +225,47 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
     widget.onComplete(_stops);
   }
 
+  Future<void> _saveAsDraft() async {
+    if (_isSavingDraft) return;
+    if (_stops.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Add at least two stops before saving a draft'),
+        ),
+      );
+      return;
+    }
+    setState(() => _isSavingDraft = true);
+    try {
+      final group = await _service.getGroup(widget.groupId);
+      if (!mounted) return;
+      if (group.status != 'draft') {
+        throw ShipmentGroupException(
+          code: 'WRONG_STATUS',
+          message: 'This group order is no longer a draft.',
+          statusCode: 409,
+        );
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Group order saved as draft')),
+      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } on ShipmentGroupException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not save draft: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingDraft = false);
+    }
+  }
+
   String _getErrorMessage(dynamic error) {
     if (error is ShipmentGroupException) {
       return error.message;
@@ -222,6 +283,9 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
       buttonEnabled: _stops.length >= 2,
       isLoading: _isLoading,
       footer: _buildFooter(),
+      secondaryButtonText: 'Save as Draft',
+      onSecondaryPressed: _isLoading || _isSavingDraft ? null : _saveAsDraft,
+      secondaryIsLoading: _isSavingDraft,
       child: _buildBody(),
     );
   }
@@ -279,7 +343,12 @@ class _GroupStopsPageState extends State<GroupStopsPage> {
       children: [
         // Pickup information card
         if (_pickup != null) ...[
-          _PickupInfoCard(pickup: _pickup!, helpersCount: _helpersCount),
+          _PickupInfoCard(
+            pickup: _pickup!,
+            helpersCount: _helpersCount,
+            recipientPayerName: _recipientPayerName,
+            recipientPayerPhone: _recipientPayerPhone,
+          ),
           const SizedBox(height: 24),
         ],
         // Stops section header
@@ -496,10 +565,17 @@ class _AddStopCard extends StatelessWidget {
 }
 
 class _PickupInfoCard extends StatelessWidget {
-  const _PickupInfoCard({required this.pickup, required this.helpersCount});
+  const _PickupInfoCard({
+    required this.pickup,
+    required this.helpersCount,
+    this.recipientPayerName,
+    this.recipientPayerPhone,
+  });
 
   final GroupPickup pickup;
   final int helpersCount;
+  final String? recipientPayerName;
+  final String? recipientPayerPhone;
 
   @override
   Widget build(BuildContext context) {
@@ -592,6 +668,20 @@ class _PickupInfoCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (recipientPayerName != null &&
+                recipientPayerName!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Recipient payer: $recipientPayerName',
+                style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+              ),
+              if (recipientPayerPhone != null &&
+                  recipientPayerPhone!.isNotEmpty)
+                Text(
+                  recipientPayerPhone!,
+                  style: AppTypography.bodySm.copyWith(color: AppColors.gray),
+                ),
+            ],
           ],
         ),
       ),

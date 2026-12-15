@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/components/second_button.dart';
+import 'package:main/components/vehicle_price_card.dart';
 import 'package:main/models/shipment.dart';
 import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/screens/home_screen.dart';
@@ -285,12 +286,19 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                   // Wallet balance indicator at price selection stage
                   if (isWallet) ...[
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
-                        color: isNegative ? const Color(0xFFFFF2EF) : AppColors.light,
+                        color: isNegative
+                            ? const Color(0xFFFFF2EF)
+                            : AppColors.light,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: isNegative ? AppColors.accent : AppColors.borderLight,
+                          color: isNegative
+                              ? AppColors.accent
+                              : AppColors.borderLight,
                         ),
                       ),
                       child: Row(
@@ -298,7 +306,9 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                           Icon(
                             Icons.account_balance_wallet,
                             size: 16,
-                            color: isNegative ? AppColors.accent : AppColors.darkGreen,
+                            color: isNegative
+                                ? AppColors.accent
+                                : AppColors.darkGreen,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -307,8 +317,12 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                                   ? 'Wallet balance: $_walletBalance EGP (negative) — Top up before confirming price'
                                   : 'Wallet balance: $_walletBalance EGP',
                               style: AppTypography.bodySm.copyWith(
-                                color: isNegative ? AppColors.accent : AppColors.darkGreen,
-                                fontWeight: isNegative ? FontWeight.w600 : FontWeight.normal,
+                                color: isNegative
+                                    ? AppColors.accent
+                                    : AppColors.darkGreen,
+                                fontWeight: isNegative
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
                               ),
                             ),
                           ),
@@ -352,10 +366,7 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                           : _acceptSelectedQuote,
                     ),
                     const SizedBox(height: 8),
-                    WaslaButtonTwo(
-                      text: 'View trips',
-                      onPressed: _viewTrips,
-                    ),
+                    WaslaButtonTwo(text: 'View trips', onPressed: _viewTrips),
                   ],
                 ),
               )
@@ -436,184 +447,80 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
     final fare = double.tryParse(quote.customerAmount) ?? 0;
     final isWalletInsufficient = isWallet && balance < fare && balance >= 0;
     final isWalletNegative = isWallet && balance < 0;
+    final details = <String>[
+      if (quote.helpersCount > 0)
+        '${quote.helpersCount} helper(s) · ${quote.helpersAmount}',
+    ];
+    final expiryText = quote.expiresAt == null
+        ? 'Expiry time unavailable'
+        : quote.isExpired
+        ? 'Expired'
+        : 'Valid until ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(quote.expiresAt!.toLocal()))}';
 
-    return Card(
-      color:
-          isWalletInsufficient
-              ? const Color(0xFFFFF2EF)
-              : selected
-              ? const Color(0xFFFFF2EF)
-              : AppColors.white,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(
-          color:
-              isWalletInsufficient
-                  ? AppColors.accent
-                  : selected
-                  ? AppColors.accent
-                  : AppColors.light,
-          width: isWalletInsufficient || selected ? 2 : 1,
-        ),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap:
-            _isLoading ||
-                isAccepted ||
-                quote.isExpired ||
-                widget.draft.shipment?.acceptedQuote != null
-            ? null
-            : () => setState(() {
-                _selectedQuoteId = quote.id;
-                widget.draft.selectedQuote = quote;
-              }),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (vehicle?.imageUrl case final imageUrl?)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.network(
-                        imageUrl,
-                        width: 52,
-                        height: 52,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => _vehicleIcon(),
-                      ),
-                    )
-                  else
-                    _vehicleIcon(),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      _vehicleName(quote.vehicleTypeId),
-                      style: AppTypography.bodyMd.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+    return VehiclePriceCard(
+      vehicleName: _vehicleName(quote.vehicleTypeId),
+      imageUrl: vehicle?.imageUrl,
+      price: quote.customerAmount.isEmpty
+          ? 'Customer price unavailable'
+          : quote.customerAmount,
+      selected: selected,
+      recommended: quote.recommended,
+      aiSuggested: _isAiRecommended(quote),
+      expiryText: expiryText,
+      statusText: isAccepted ? 'Accepted by server' : null,
+      details: details,
+      warning: isWalletInsufficient,
+      onTap:
+          _isLoading ||
+              isAccepted ||
+              quote.isExpired ||
+              widget.draft.shipment?.acceptedQuote != null
+          ? null
+          : () => setState(() {
+              _selectedQuoteId = quote.id;
+              widget.draft.selectedQuote = quote;
+            }),
+      footer: isWalletInsufficient || isWalletNegative
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isWalletInsufficient)
+                  _walletWarning(
+                    'Wallet balance (${_walletBalance ?? '0'} EGP) is lower than this price. Top up or choose cash.',
                   ),
-                  if (_isAiRecommended(quote))
-                    const Chip(
-                      label: Text('AI suggested'),
-                      visualDensity: VisualDensity.compact,
-                    )
-                  else if (quote.recommended)
-                    const Chip(
-                      label: Text('Recommended'),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                quote.customerAmount.isEmpty
-                    ? 'Customer price unavailable'
-                    : quote.customerAmount,
-                style: AppTypography.headingSm.copyWith(
-                  color: AppColors.darkGreen,
-                ),
-              ),
-              if (quote.helpersCount > 0) ...[
-                const SizedBox(height: 4),
-                Text(
-                  '${quote.helpersCount} helper(s) · ${quote.helpersAmount}',
-                  style: AppTypography.bodyXs,
-                ),
+                if (isWalletNegative)
+                  _walletWarning(
+                    'Wallet balance is negative (${_walletBalance ?? '0'} EGP). Top up before confirming any price.',
+                  ),
               ],
-              const SizedBox(height: 4),
-              Text(
-                quote.expiresAt == null
-                    ? 'Expiry time unavailable'
-                    : quote.isExpired
-                    ? 'Expired'
-                    : 'Valid until ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(quote.expiresAt!.toLocal()))}',
-                style: AppTypography.bodyXs,
-              ),
-              if (isAccepted) ...[
-                const SizedBox(height: 8),
-                Text('Accepted by server', style: AppTypography.labelSm),
-              ],
-              // Wallet balance warning on quote card
-              if (isWalletInsufficient) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF2EF),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.accent),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.warning_amber_rounded,
-                        size: 14,
-                        color: AppColors.accent,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Wallet balance (${_walletBalance ?? '0'} EGP) is lower than this price. Top up or choose cash.',
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (isWalletNegative) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF2EF),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.accent),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.warning_amber_rounded,
-                        size: 14,
-                        color: AppColors.accent,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Wallet balance is negative (${_walletBalance ?? '0'} EGP). Top up before confirming any price.',
-                          style: AppTypography.labelSm.copyWith(
-                            color: AppColors.accent,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+            )
+          : null,
     );
   }
 
-  Widget _vehicleIcon() => Container(
-    width: 52,
-    height: 52,
+  Widget _walletWarning(String message) => Container(
+    margin: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.all(8),
     decoration: BoxDecoration(
-      color: AppColors.light,
+      color: const Color(0xFFFFF2EF),
       borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: AppColors.accent),
     ),
-    child: const Icon(
-      Icons.local_shipping_outlined,
-      color: AppColors.darkGreen,
+    child: Row(
+      children: [
+        const Icon(
+          Icons.warning_amber_rounded,
+          size: 14,
+          color: AppColors.accent,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            message,
+            style: AppTypography.labelSm.copyWith(color: AppColors.accent),
+          ),
+        ),
+      ],
     ),
   );
 }

@@ -30,6 +30,13 @@ class ShipmentGroupService {
     required GroupPickup pickup,
     required int helpersCount,
   }) async {
+    if (helpersCount < 0 || helpersCount > 10) {
+      throw const ShipmentGroupException(
+        code: 'INVALID_INPUT',
+        field: 'helpersCount',
+        message: 'Helpers must be between 0 and 10.',
+      );
+    }
     final body = {'pickup': pickup.toJson(), 'helpersCount': helpersCount};
     final response = await _request('POST', _basePath, body: body);
     return _groupFromResponse(response);
@@ -110,6 +117,7 @@ class ShipmentGroupService {
     required String pickupType, // 'now' or 'scheduled'
     String? pickupAt,
     String? couponCode,
+    ShipmentGroup? currentGroup,
   }) async {
     if (pickupType != 'now' && pickupType != 'scheduled') {
       throw const ShipmentGroupException(
@@ -118,15 +126,32 @@ class ShipmentGroupService {
         message: 'Choose now or scheduled pickup.',
       );
     }
-    if (pickupType == 'scheduled' &&
-        DateTime.tryParse(pickupAt ?? '') == null) {
-      throw const ShipmentGroupException(
-        code: 'INVALID_INPUT',
-        field: 'pickupAt',
-        message: 'Choose a scheduled pickup date and time.',
-      );
+    if (pickupType == 'scheduled') {
+      final scheduledAt = DateTime.tryParse(pickupAt ?? '');
+      if (scheduledAt == null) {
+        throw const ShipmentGroupException(
+          code: 'INVALID_INPUT',
+          field: 'pickupAt',
+          message: 'Choose a scheduled pickup date and time.',
+        );
+      }
+      final now = DateTime.now();
+      if (scheduledAt.isBefore(now.add(const Duration(minutes: 30)))) {
+        throw const ShipmentGroupException(
+          code: 'INVALID_INPUT',
+          field: 'pickupAt',
+          message: 'Choose a pickup time at least 30 minutes from now.',
+        );
+      }
+      if (scheduledAt.isAfter(now.add(const Duration(days: 30)))) {
+        throw const ShipmentGroupException(
+          code: 'INVALID_INPUT',
+          field: 'pickupAt',
+          message: 'Scheduled pickup must be within the next 30 days.',
+        );
+      }
     }
-    final current = await getGroup(groupId);
+    final current = currentGroup ?? await getGroup(groupId);
     if (current.stops.length < 2) {
       throw const ShipmentGroupException(
         code: 'GROUP_TOO_SMALL',

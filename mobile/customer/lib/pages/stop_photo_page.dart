@@ -231,7 +231,12 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
           _existingPhotos.add(uploaded);
           _pendingPhotos.removeAt(0);
           _currentStop = _currentStop.copyWith(photos: _existingPhotos);
-          if (mounted) setState(() {});
+          if (mounted) {
+            setState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Photo uploaded successfully')),
+            );
+          }
         } catch (error) {
           await _reconcileAfterUploadFailure();
           if (!mounted) return;
@@ -304,6 +309,9 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
           ..clear()
           ..addAll(_currentStop.photos);
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Photo deleted successfully')),
+      );
     } on ShipmentGroupException catch (error) {
       _showError(error.message, field: 'photos');
     } finally {
@@ -317,6 +325,8 @@ class _StopPhotoPageState extends State<StopPhotoPage> {
       _errorMessage = message;
       _errorField = field;
     });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

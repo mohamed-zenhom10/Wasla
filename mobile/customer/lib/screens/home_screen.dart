@@ -182,6 +182,8 @@ class HomeScreenState extends State<HomeScreen> {
             final farePaidBy = data.$4;
             final pickupType = data.$5;
             final pickupAt = data.$6;
+            final recipientPayerName = data.$7;
+            final recipientPayerPhone = data.$8;
             // Step 1: Create the group order via API to get a groupId
             final service = ShipmentGroupService();
             try {
@@ -200,6 +202,8 @@ class HomeScreenState extends State<HomeScreen> {
                     initialHelpersCount: helpersCount,
                     paymentMethod: paymentMethod,
                     farePaidBy: farePaidBy,
+                    recipientPayerName: recipientPayerName,
+                    recipientPayerPhone: recipientPayerPhone,
                     onComplete: (stops) async {
                       // Stops have been added to the group via API in GroupStopsPage
                       // Step 3: Navigate to GroupQuotesPage with the groupId
@@ -209,12 +213,6 @@ class HomeScreenState extends State<HomeScreen> {
                             groupId: group.id,
                             pickupType: pickupType,
                             pickupAt: pickupAt,
-                            onDriverRequested: () {
-                              if (mounted) {
-                                Navigator.of(context)
-                                    .popUntil((route) => route.isFirst);
-                              }
-                            },
                           ),
                         ),
                       );

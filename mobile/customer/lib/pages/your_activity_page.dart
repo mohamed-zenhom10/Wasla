@@ -5,6 +5,7 @@ import 'package:main/models/shipment_group.dart';
 import 'package:main/pages/chat_page.dart';
 import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/pages/group_details_page.dart';
+import 'package:main/pages/group_driver_matching_page.dart';
 import 'package:main/pages/shipment_details_page.dart';
 import 'package:main/services/chat_service.dart';
 import 'package:main/services/shipment_group_service.dart';
@@ -414,6 +415,15 @@ class _GroupOrderCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
+              if (item.status == 'searching_driver')
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => GroupDriverMatchingPage(groupId: item.id),
+                    ),
+                  ),
+                  child: const Text('Resume search'),
+                ),
               const Spacer(),
               Text(
                 'Created: ${item.createdAt?.toLocal().toString().split(' ').first ?? '—'}',

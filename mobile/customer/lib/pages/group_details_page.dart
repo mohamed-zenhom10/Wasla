@@ -6,7 +6,10 @@ import 'package:main/theme/app_theme.dart';
 import 'package:main/pages/chat_page.dart';
 import 'package:main/pages/group_tracking_page.dart';
 import 'package:main/pages/group_quotes_page.dart';
+import 'package:main/pages/group_driver_matching_page.dart';
+import 'package:main/pages/group_order_review_page.dart';
 import 'package:main/pages/rating_page.dart';
+import 'package:main/utils/group_order_cancellation.dart';
 
 class GroupDetailsPage extends StatefulWidget {
   const GroupDetailsPage({super.key, required this.groupId});
@@ -32,29 +35,19 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
           groupId: group.id,
           pickupType: group.pickupType ?? 'now',
           pickupAt: group.pickupWindowStart,
-          onDriverRequested: _loadGroup,
         ),
       ),
     );
   }
 
-  Future<void> _requestDriver() async {
-    if (_isLoading) return;
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-    try {
-      await _service.requestDriver(widget.groupId);
-      if (mounted) await _loadGroup();
-    } on ShipmentGroupException catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.message;
-          _isLoading = false;
-        });
-      }
-    }
+  Future<void> _openReview() async {
+    final group = _group;
+    if (group == null || _isLoading || group.acceptedPrice == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupOrderReviewPage(group: group),
+      ),
+    );
   }
 
   Future<void> _withdrawPrice() async {
@@ -84,6 +77,11 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
     });
     try {
       _group = await _service.withdrawPrice(widget.groupId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Accepted price withdrawn')),
+        );
+      }
     } on ShipmentGroupException catch (error) {
       _error = error.message;
     } finally {
@@ -94,77 +92,33 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
   Future<void> _cancelGroup() async {
     final group = _group;
     if (group == null || _isLoading || !group.isCancellable) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel group order?'),
-        content: const Text(
-          'This cancels the group order and all of its remaining stops.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep order'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    await _submitGroupCancellation();
-  }
-
-  Future<void> _submitGroupCancellation({bool acceptFee = false}) async {
+    final confirmed = await confirmGroupOrderCancellation(context, group);
+    if (!confirmed || !mounted) return;
     setState(() {
       _isLoading = true;
       _error = null;
     });
     try {
-      await _service.cancelGroup(groupId: widget.groupId, acceptFee: acceptFee);
-      if (mounted) await _loadGroup();
+      final cancelled = await cancelGroupOrderWithFeeConfirmation(
+        context,
+        _service,
+        widget.groupId,
+      );
+      if (cancelled == null || !mounted) return;
+      setState(() => _group = cancelled);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Group order cancelled')));
     } on ShipmentGroupException catch (error) {
-      if (error.code == 'CANCEL_FEE' && !acceptFee && mounted) {
-        setState(() => _isLoading = false);
-        final fee = error.details?['fee']?.toString();
-        final perStop = error.details?['feePerStop']?.toString();
-        final stops = error.details?['stops']?.toString();
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Cancellation fee'),
-            content: Text(
-              'Cancelling now costs ${fee ?? 'an amount returned by the server'}'
-              '${perStop == null ? '' : ' ($perStop per stop)'}'
-              '${stops == null ? '' : ' for $stops stops'}. Continue?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep order'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Accept fee and cancel'),
-              ),
-            ],
-          ),
-        );
-        if (confirmed == true && mounted) {
-          await _submitGroupCancellation(acceptFee: true);
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _error = error.code == 'CARGO_LOADED'
-                ? 'The cargo has been loaded. Please contact support to cancel this order.'
-                : error.message;
-            _isLoading = false;
-          });
-        }
+      if (mounted) {
+        final message = error.code == 'CARGO_LOADED'
+            ? 'The cargo has been loaded. Please contact support to cancel this order.'
+            : error.message;
+        setState(() => _error = message);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
       }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -420,6 +374,22 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
                   ),
                 ),
               ),
+            if (_group!.status == 'searching_driver') ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          GroupDriverMatchingPage(groupId: widget.groupId),
+                    ),
+                  ),
+                  icon: const Icon(Icons.search),
+                  label: const Text('Resume search'),
+                ),
+              ),
+            ],
             if (_group!.chat != null) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -466,9 +436,13 @@ class _GroupDetailsPageState extends State<GroupDetailsPage> {
             if (_group!.status == 'draft' && _group!.acceptedPrice != null) ...[
               const SizedBox(height: 12),
               ElevatedButton.icon(
-                onPressed: _isLoading ? null : _requestDriver,
+                onPressed: _isLoading ? null : _openReview,
                 icon: const Icon(Icons.local_shipping_outlined),
-                label: Text(isArabic ? 'اطلب سواق' : 'Request a driver'),
+                label: Text(
+                  isArabic
+                      ? 'مراجعة الطلب وطلب سائق'
+                      : 'Review order and request driver',
+                ),
               ),
               const SizedBox(height: 8),
               OutlinedButton(

@@ -13,6 +13,9 @@ class CargoPageScaffold extends StatelessWidget {
     this.buttonEnabled = true,
     this.isLoading = false,
     this.footer,
+    this.secondaryButtonText,
+    this.onSecondaryPressed,
+    this.secondaryIsLoading = false,
   });
 
   final String title;
@@ -23,6 +26,9 @@ class CargoPageScaffold extends StatelessWidget {
   final bool buttonEnabled;
   final bool isLoading;
   final Widget? footer;
+  final String? secondaryButtonText;
+  final VoidCallback? onSecondaryPressed;
+  final bool secondaryIsLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -128,6 +134,16 @@ class CargoPageScaffold extends StatelessWidget {
                       borderRadius: 8,
                       isLoading: isLoading,
                     ),
+                    if (secondaryButtonText != null) ...[
+                      const SizedBox(height: 10),
+                      MainButton(
+                        text: secondaryButtonText!,
+                        onPressed: onSecondaryPressed,
+                        borderRadius: 8,
+                        isLoading: secondaryIsLoading,
+                        variant: WaslaButtonVariant.secondary,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -180,7 +196,8 @@ class CargoTextField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: labelStyle ??
+          style:
+              labelStyle ??
               const TextStyle(
                 color: AppColors.darkGreen,
                 fontSize: 13,
@@ -335,11 +352,7 @@ class CargoOptionCard extends StatelessWidget {
 
 /// Shared notice panel component for displaying informational messages
 class NoticePanel extends StatelessWidget {
-  const NoticePanel({
-    super.key,
-    required this.icon,
-    required this.text,
-  });
+  const NoticePanel({super.key, required this.icon, required this.text});
 
   final IconData icon;
   final String text;
