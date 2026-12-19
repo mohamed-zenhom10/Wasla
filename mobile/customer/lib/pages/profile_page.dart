@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
 import 'package:main/components/main_button.dart';
@@ -46,8 +47,9 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void didUpdateWidget(covariant ProfilePage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isActive && !oldWidget.isActive) {
-      _scheduleInitialLoad();
+    if (widget.isActive != oldWidget.isActive) {
+      if (widget.isActive) _scheduleInitialLoad();
+      _scheduleNotificationPolling();
     }
   }
 
@@ -61,12 +63,12 @@ class _ProfilePageState extends State<ProfilePage> {
 
   void _scheduleNotificationPolling() {
     _pollingTimer?.cancel();
+    if (!widget.isActive) return;
+    _loadUnreadCount();
     _pollingTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
       if (!mounted) return;
       _loadUnreadCount();
     });
-    // Initial load
-    _loadUnreadCount();
   }
 
   void _unregisterNotifications() {
@@ -87,7 +89,6 @@ class _ProfilePageState extends State<ProfilePage> {
         _session = session;
         _isLoading = false;
       });
-      _loadUnreadCount();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -150,10 +151,7 @@ class _ProfilePageState extends State<ProfilePage> {
         color: count > 0 ? AppColors.accent : Colors.transparent,
         shape: BoxShape.circle,
       ),
-      constraints: const BoxConstraints(
-        minWidth: 16,
-        minHeight: 16,
-      ),
+      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
       child: Text(
         count > 0 ? '$count' : '',
         style: const TextStyle(
@@ -226,19 +224,22 @@ class _ProfilePageState extends State<ProfilePage> {
                   if (item.destination == ProfileDestination.terms) {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const PolicyViewerScreen(policyType: 'terms'),
+                        builder: (_) =>
+                            const PolicyViewerScreen(policyType: 'terms'),
                       ),
                     );
                   } else if (item.destination == ProfileDestination.privacy) {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const PolicyViewerScreen(policyType: 'privacy'),
+                        builder: (_) =>
+                            const PolicyViewerScreen(policyType: 'privacy'),
                       ),
                     );
                   } else if (item.destination == ProfileDestination.safety) {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const PolicyViewerScreen(policyType: 'safety'),
+                        builder: (_) =>
+                            const PolicyViewerScreen(policyType: 'safety'),
                       ),
                     );
                   } else if (item.destination != null) {

@@ -161,11 +161,13 @@ void main() {
         imageBytes: largeImage,
         contentType: 'image/jpeg',
       ),
-      throwsA(isA<CargoAnalysisException>().having(
-        (e) => e.code,
-        'code',
-        'IMAGE_TOO_LARGE',
-      )),
+      throwsA(
+        isA<CargoAnalysisException>().having(
+          (e) => e.code,
+          'code',
+          'IMAGE_TOO_LARGE',
+        ),
+      ),
     );
   });
 
@@ -175,13 +177,51 @@ void main() {
         imageBytes: [1, 2, 3],
         contentType: 'application/pdf',
       ),
-      throwsA(isA<CargoAnalysisException>().having(
-        (e) => e.code,
-        'code',
-        'INVALID_CONTENT_TYPE',
-      )),
+      throwsA(
+        isA<CargoAnalysisException>().having(
+          (e) => e.code,
+          'code',
+          'INVALID_CONTENT_TYPE',
+        ),
+      ),
     );
   });
+
+  test(
+    'rejects empty bytes and image formats not accepted by the AI API',
+    () async {
+      var requests = 0;
+      AuthService.replaceHttpClientForTesting(
+        MockClient((_) async {
+          requests++;
+          return http.Response('{}', 200);
+        }),
+      );
+      final service = CargoImageAnalysisService();
+
+      await expectLater(
+        service.analyze(imageBytes: [], contentType: 'image/jpeg'),
+        throwsA(
+          isA<CargoAnalysisException>().having(
+            (error) => error.code,
+            'code',
+            'INVALID_IMAGE',
+          ),
+        ),
+      );
+      await expectLater(
+        service.analyze(imageBytes: [1], contentType: 'image/gif'),
+        throwsA(
+          isA<CargoAnalysisException>().having(
+            (error) => error.code,
+            'code',
+            'INVALID_CONTENT_TYPE',
+          ),
+        ),
+      );
+      expect(requests, 0);
+    },
+  );
 
   test('applies estimates to the draft and can restore prior form values', () {
     final draft = CargoOrderDraft()

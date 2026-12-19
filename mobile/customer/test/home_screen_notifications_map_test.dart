@@ -27,7 +27,7 @@ void main() {
         // AuthService endpoints
         if (request.url.path.endsWith('/me/notifications/unread-count')) {
           return http.Response(
-            jsonEncode({'count': unreadCountResponse}),
+            jsonEncode({'unreadCount': unreadCountResponse}),
             200,
           );
         }
@@ -40,9 +40,9 @@ void main() {
                   'title': 'Test Notification',
                   'body': 'This is a test notification',
                   'type': 'system',
-                  'read': false,
+                  'readAt': null,
                   'createdAt': DateTime.now().toIso8601String(),
-                }
+                },
               ],
               'page': 1,
               'hasMore': false,
@@ -71,12 +71,7 @@ void main() {
           );
         }
         if (request.url.path.endsWith('/catalog')) {
-          return http.Response(
-            jsonEncode({
-              'categories': [],
-            }),
-            200,
-          );
+          return http.Response(jsonEncode({'categories': []}), 200);
         }
         // TomTom map tiles - return 204 No Content to avoid network calls
         if (request.url.host.contains('tomtom.com') ||
@@ -91,14 +86,17 @@ void main() {
               'features': [
                 {
                   'type': 'Feature',
-                  'geometry': {'type': 'Point', 'coordinates': [31.2357, 30.0444]},
+                  'geometry': {
+                    'type': 'Point',
+                    'coordinates': [31.2357, 30.0444],
+                  },
                   'properties': {
                     'name': 'Cairo',
                     'city': 'Cairo',
                     'country': 'Egypt',
                     'countrycode': 'eg',
                   },
-                }
+                },
               ],
             }),
             200,
@@ -106,7 +104,8 @@ void main() {
           );
         }
         // Nominatim search API
-        if (request.url.host.contains('nominatim.openstreetmap.org') && request.url.path.contains('/search')) {
+        if (request.url.host.contains('nominatim.openstreetmap.org') &&
+            request.url.path.contains('/search')) {
           return http.Response(
             jsonEncode([
               {
@@ -120,14 +119,15 @@ void main() {
                 'class': 'place',
                 'type': 'city',
                 'importance': 0.5,
-              }
+              },
             ]),
             200,
             headers: {'content-type': 'application/json'},
           );
         }
         // Nominatim reverse geocoding
-        if (request.url.host.contains('nominatim.openstreetmap.org') && request.url.path.contains('/reverse')) {
+        if (request.url.host.contains('nominatim.openstreetmap.org') &&
+            request.url.path.contains('/reverse')) {
           return http.Response(
             jsonEncode({
               'place_id': 1,
@@ -137,30 +137,31 @@ void main() {
               'lat': '30.0444',
               'lon': '31.2357',
               'display_name': 'Cairo, Egypt',
-              'address': {
-                'city': 'Cairo',
-                'country': 'Egypt',
-              },
+              'address': {'city': 'Cairo', 'country': 'Egypt'},
             }),
             200,
             headers: {'content-type': 'application/json'},
           );
         }
         // Photon reverse geocoding
-        if (request.url.host.contains('photon.komoot.io') && request.url.path.contains('/reverse')) {
+        if (request.url.host.contains('photon.komoot.io') &&
+            request.url.path.contains('/reverse')) {
           return http.Response(
             jsonEncode({
               'type': 'FeatureCollection',
               'features': [
                 {
                   'type': 'Feature',
-                  'geometry': {'type': 'Point', 'coordinates': [31.2357, 30.0444]},
+                  'geometry': {
+                    'type': 'Point',
+                    'coordinates': [31.2357, 30.0444],
+                  },
                   'properties': {
                     'name': 'Cairo',
                     'city': 'Cairo',
                     'country': 'Egypt',
                   },
-                }
+                },
               ],
             }),
             200,
@@ -207,6 +208,22 @@ void main() {
 
     expect(find.text('0'), findsNothing);
     expect(find.byIcon(Icons.notifications_none), findsOneWidget);
+  });
+
+  testWidgets('Group Order creation is hidden while Single Shipment remains', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const MaterialApp(home: HomeScreen(isPreview: true)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Group Order'), findsNothing);
+    expect(find.text('Move something'), findsOneWidget);
   });
 
   testWidgets(
@@ -310,10 +327,7 @@ void main() {
 
       await tester.pumpWidget(
         const MaterialApp(
-          home: LocationPickerPage(
-            title: 'Map view',
-            viewOnly: true,
-          ),
+          home: LocationPickerPage(title: 'Map view', viewOnly: true),
         ),
       );
       // Use pump with duration instead of pumpAndSettle to avoid waiting for map tiles

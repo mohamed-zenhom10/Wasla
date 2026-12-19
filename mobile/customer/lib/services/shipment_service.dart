@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:main/models/shipment.dart';
+import 'package:main/models/shipment_group.dart';
 import 'package:main/services/auth_service.dart';
 
 class ShipmentApiException implements Exception {
@@ -83,10 +84,10 @@ class ShipmentService {
     String? requestedVehicleTypeId,
     required ShipmentLocation pickup,
     required ShipmentLocation dropoff,
-  required String pickupType,
-  DateTime? pickupAt,
-  required String? paymentMethod,
-  String farePaidBy = 'sender',
+    required String pickupType,
+    DateTime? pickupAt,
+    required String? paymentMethod,
+    String farePaidBy = 'sender',
     String? recipientName,
     String? recipientPhone,
     DateTime? now,
@@ -412,14 +413,7 @@ class ShipmentService {
       body: body,
     );
 
-    final reviewMap = response['review'];
-    if (reviewMap is! Map) {
-      throw const ShipmentApiException(
-        code: 'INVALID_RESPONSE',
-        message: 'Review response is missing review data.',
-      );
-    }
-    return ShipmentReview.fromJson(Map<String, dynamic>.from(reviewMap));
+    return _reviewFromResponse(Shipment.fromResponse(response).myReview);
   }
 
   /// Submits a review for a shipment group
@@ -485,14 +479,18 @@ class ShipmentService {
       body: body,
     );
 
-    final reviewMap = response['review'];
-    if (reviewMap is! Map) {
-      throw const ShipmentApiException(
-        code: 'INVALID_RESPONSE',
-        message: 'Review response is missing review data.',
-      );
+    return _reviewFromResponse(ShipmentGroup.fromJson(response).myReview);
+  }
+
+  ShipmentReview _reviewFromResponse(Object? review) {
+    if (review is ShipmentReview) return review;
+    if (review is Map) {
+      return ShipmentReview.fromJson(Map<String, dynamic>.from(review));
     }
-    return ShipmentReview.fromJson(Map<String, dynamic>.from(reviewMap));
+    throw const ShipmentApiException(
+      code: 'INVALID_RESPONSE',
+      message: 'Review response is missing the updated shipment review.',
+    );
   }
 
   Future<ShipmentPage> getShipments({
@@ -572,14 +570,14 @@ class ShipmentService {
     required int helpersCount,
     required ShipmentLocation pickup,
     required ShipmentLocation dropoff,
-  required String pickupType,
-  DateTime? pickupAt,
-  required String? paymentMethod,
-  required String farePaidBy,
-  required String? recipientName,
-  required String? recipientPhone,
-  required DateTime now,
-}) {
+    required String pickupType,
+    DateTime? pickupAt,
+    required String? paymentMethod,
+    required String farePaidBy,
+    required String? recipientName,
+    required String? recipientPhone,
+    required DateTime now,
+  }) {
     const categories = {
       'cargoCategoryId': 'Select a cargo category.',
       'cargoDescription': 'Describe the cargo.',
@@ -636,12 +634,12 @@ class ShipmentService {
         );
       }
     }
-if (paymentMethod != 'cash' && paymentMethod != 'wallet') {
-_invalid('paymentMethod', categories['paymentMethod']!);
-}
-if (farePaidBy != 'sender' && farePaidBy != 'recipient') {
-_invalid('farePaidBy', 'Choose who pays the fare.');
-}
+    if (paymentMethod != 'cash' && paymentMethod != 'wallet') {
+      _invalid('paymentMethod', categories['paymentMethod']!);
+    }
+    if (farePaidBy != 'sender' && farePaidBy != 'recipient') {
+      _invalid('farePaidBy', 'Choose who pays the fare.');
+    }
     if (farePaidBy == 'recipient') {
       if (paymentMethod != 'cash') {
         _invalid('paymentMethod', 'Recipient-paid fares must use cash.');

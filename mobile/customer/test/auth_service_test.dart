@@ -72,6 +72,60 @@ void main() {
     expect(await storage.read(key: 'wasla_refresh_token'), 'refresh-register');
   });
 
+  test('email verification sends only the documented code field', () async {
+    AuthService.replaceHttpClientForTesting(
+      MockClient((request) async {
+        expect(request.url.path, '/api/auth/verify-email');
+        expect(jsonDecode(request.body), {
+          'email': 'customer@example.com',
+          'code': '123456',
+        });
+        return http.Response(
+          jsonEncode({
+            'accessToken': 'verified-access',
+            'refreshToken': 'verified-refresh',
+            'expiresIn': 900,
+            'user': {'id': '12', 'fullName': 'Customer'},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final result = await AuthService.verifyEmail(
+      email: 'customer@example.com',
+      code: '123456',
+    );
+
+    expect(result.success, isTrue);
+    expect(result.session?.token, 'verified-access');
+  });
+
+  test(
+    'password reset sends only the documented code and newPassword fields',
+    () async {
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          expect(request.url.path, '/api/auth/reset-password');
+          expect(jsonDecode(request.body), {
+            'email': 'customer@example.com',
+            'code': '654321',
+            'newPassword': 'NewPassword1',
+          });
+          return http.Response('{}', 200);
+        }),
+      );
+
+      final result = await AuthService.resetPassword(
+        email: 'customer@example.com',
+        otp: '654321',
+        password: 'NewPassword1',
+      );
+
+      expect(result.success, isTrue);
+    },
+  );
+
   test('refresh rotates tokens and retries the original request', () async {
     const FlutterSecureStorage storage = FlutterSecureStorage();
     await storage.write(key: 'wasla_auth_token', value: 'expired-access');

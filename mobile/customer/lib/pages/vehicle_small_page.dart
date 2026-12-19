@@ -47,11 +47,7 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _walletBalance = '0';
-        });
-      }
+      if (mounted) setState(() => _walletBalance = null);
     }
   }
 
@@ -119,26 +115,6 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
       _showError('Select an available price.');
       return;
     }
-    if (!await _walletService.hasUsableBalance()) {
-      _showError(
-        'Your wallet balance is negative. Top up your wallet before accepting this price.',
-      );
-      return;
-    }
-    if (widget.draft.paymentMethod == 'wallet') {
-      final wallet = await _walletService.getWallet();
-      final balance =
-          double.tryParse(wallet.available) ??
-          double.tryParse(wallet.balance) ??
-          0;
-      final fare = double.tryParse(selected.customerAmount) ?? 0;
-      if (balance < fare) {
-        _showError(
-          'The wallet balance is insufficient for this price. Top up your wallet or choose cash for the recipient to pay.',
-        );
-        return;
-      }
-    }
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -157,9 +133,6 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
         return;
       }
       widget.draft.selectedQuote = updated.acceptedQuote;
-      if (widget.draft.paymentMethod == 'wallet') {
-        await _walletService.getWallet();
-      }
       if (!mounted) return;
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -254,8 +227,8 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
     final quotes = shipment?.quotes ?? const <ShipmentQuote>[];
     final paymentMethod = widget.draft.paymentMethod ?? 'cash';
     final isWallet = paymentMethod == 'wallet';
-    final balance = double.tryParse(_walletBalance ?? '0') ?? 0;
-    final isNegative = balance < 0;
+    final balance = double.tryParse(_walletBalance ?? '');
+    final isNegative = balance != null && balance < 0;
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -313,8 +286,10 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              isNegative
-                                  ? 'Wallet balance: $_walletBalance EGP (negative) — Top up before confirming price'
+                              _walletBalance == null
+                                  ? 'Wallet balance unavailable; it will be checked when you request a driver.'
+                                  : isNegative
+                                  ? 'Wallet balance: $_walletBalance EGP (negative) — Top up before requesting a driver.'
                                   : 'Wallet balance: $_walletBalance EGP',
                               style: AppTypography.bodySm.copyWith(
                                 color: isNegative
@@ -440,13 +415,14 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
         widget.draft.shipment?.acceptedQuote?.id == quote.id ||
         quote.status == 'accepted';
 
-    // Check wallet balance for this quote if wallet payment is selected
+    // Show an affordability warning without blocking quote acceptance.
     final paymentMethod = widget.draft.paymentMethod ?? 'cash';
     final isWallet = paymentMethod == 'wallet';
-    final balance = double.tryParse(_walletBalance ?? '0') ?? 0;
+    final balance = double.tryParse(_walletBalance ?? '');
     final fare = double.tryParse(quote.customerAmount) ?? 0;
-    final isWalletInsufficient = isWallet && balance < fare && balance >= 0;
-    final isWalletNegative = isWallet && balance < 0;
+    final isWalletInsufficient =
+        isWallet && balance != null && balance < fare && balance >= 0;
+    final isWalletNegative = isWallet && balance != null && balance < 0;
     final details = <String>[
       if (quote.helpersCount > 0)
         '${quote.helpersCount} helper(s) · ${quote.helpersAmount}',
@@ -486,11 +462,11 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
               children: [
                 if (isWalletInsufficient)
                   _walletWarning(
-                    'Wallet balance (${_walletBalance ?? '0'} EGP) is lower than this price. Top up or choose cash.',
+                    'Wallet balance ($_walletBalance EGP) is lower than this price. Top up before requesting a driver.',
                   ),
                 if (isWalletNegative)
                   _walletWarning(
-                    'Wallet balance is negative (${_walletBalance ?? '0'} EGP). Top up before confirming any price.',
+                    'Wallet balance is negative ($_walletBalance EGP). Top up before requesting a driver.',
                   ),
               ],
             )

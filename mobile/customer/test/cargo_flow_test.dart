@@ -104,85 +104,89 @@ void main() {
     },
   );
 
-  testWidgets('quote selection is not accepted until explicit confirmation', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    var accepted = false;
-    AuthService.replaceHttpClientForTesting(
-      MockClient((request) async {
-        if (request.url.path == '/api/me/wallet') {
-          return _response({
-            'wallet': {
-              'balance': '120.00',
-              'available': '120.00',
-              'pendingTopups': {'count': 0, 'amount': '0.00'},
-              'pendingWithdrawal': null,
-              'defaultPaymentMethod': 'cash',
-            },
-          });
-        }
-        if (request.url.path == '/api/shipments/12/quotes/30/accept') {
-          accepted = true;
-          return _response({
-            'shipment': {
-              'id': '12',
-              'status': 'draft',
-              'acceptedQuote': {..._quoteJson(), 'status': 'accepted'},
-            },
-          });
-        }
-        if (request.url.path == '/api/shipments/12') {
-          return _response({
-            'shipment': {
-              'id': '12',
-              'status': 'draft',
-              'cargoCategoryId': '1',
-              'cargoDescription': 'Sofa',
-              'acceptedQuote': {..._quoteJson(), 'status': 'accepted'},
-              'deliveryCode': '4821',
-            },
-          });
-        }
-        fail('Unexpected API request: ${request.method} ${request.url}');
-      }),
-    );
+  testWidgets(
+    'quote acceptance is separate from wallet driver-request payment',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var accepted = false;
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          if (request.url.path == '/api/me/wallet') {
+            return _response({
+              'wallet': {
+                'balance': '-50.00',
+                'available': '-50.00',
+                'pendingTopups': {'count': 0, 'amount': '0.00'},
+                'pendingWithdrawal': null,
+                'defaultPaymentMethod': 'wallet',
+              },
+            });
+          }
+          if (request.url.path == '/api/shipments/12/quotes/30/accept') {
+            accepted = true;
+            return _response({
+              'shipment': {
+                'id': '12',
+                'status': 'draft',
+                'acceptedQuote': {..._quoteJson(), 'status': 'accepted'},
+              },
+            });
+          }
+          if (request.url.path == '/api/shipments/12') {
+            return _response({
+              'shipment': {
+                'id': '12',
+                'status': 'draft',
+                'cargoCategoryId': '1',
+                'cargoDescription': 'Sofa',
+                'acceptedQuote': {..._quoteJson(), 'status': 'accepted'},
+                'deliveryCode': '4821',
+              },
+            });
+          }
+          fail('Unexpected API request: ${request.method} ${request.url}');
+        }),
+      );
 
-    final draft = CargoOrderDraft()
-      ..catalog = const ShipmentCatalog(
-        categories: [],
-        vehicleTypes: [ShipmentVehicleType(id: '2', nameEn: 'Quarter Truck')],
-        minScheduleLeadMinutes: 30,
-      )
-      ..shipment = Shipment.fromJson({
-        'id': '12',
-        'status': 'draft',
-        'photos': [
-          {'id': 'photo1', 'url': 'https://temporary/photo'},
-        ],
-        'quotes': [_quoteJson()],
-      });
+      final draft = CargoOrderDraft()
+        ..catalog = const ShipmentCatalog(
+          categories: [],
+          vehicleTypes: [ShipmentVehicleType(id: '2', nameEn: 'Quarter Truck')],
+          minScheduleLeadMinutes: 30,
+        )
+        ..shipment = Shipment.fromJson({
+          'id': '12',
+          'status': 'draft',
+          'photos': [
+            {'id': 'photo1', 'url': 'https://temporary/photo'},
+          ],
+          'quotes': [_quoteJson()],
+        })
+        ..paymentMethod = 'wallet';
 
-    await tester.pumpWidget(MaterialApp(home: VehiclesSmallPage(draft: draft)));
-    expect(find.text('630.18'), findsOneWidget);
-    expect(accepted, isFalse);
-    await tester.tap(find.text('Quarter Truck'));
-    await tester.pump();
-    expect(accepted, isFalse);
-    await tester.tap(find.text('Confirm selected price'));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(home: VehiclesSmallPage(draft: draft)),
+      );
+      expect(find.text('630.18'), findsOneWidget);
+      expect(accepted, isFalse);
+      await tester.tap(find.text('Quarter Truck'));
+      await tester.pump();
+      expect(accepted, isFalse);
+      await tester.tap(find.text('Confirm selected price'));
+      await tester.pumpAndSettle();
 
-    expect(accepted, isTrue);
-    expect(find.text('Shipment #12'), findsOneWidget);
-    expect(find.text('Price accepted · 630.18'), findsOneWidget);
-    expect(
-      find.text('A driver has not been assigned by this action.'),
-      findsOneWidget,
-    );
-    expect(find.text('4821'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(accepted, isTrue);
+      expect(find.text('Shipment #12'), findsOneWidget);
+      expect(find.text('Price accepted · 630.18'), findsOneWidget);
+      expect(
+        find.text('A driver has not been assigned by this action.'),
+        findsOneWidget,
+      );
+      expect(find.text('4821'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'vehicle prices select the AI suggestion and allow another selection',

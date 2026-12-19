@@ -20,10 +20,14 @@ class CargoImageAnalysisService {
     required List<int> imageBytes,
     required String contentType,
   }) async {
-    // Enforce client-side rate limiting (10 requests per minute)
     _enforceRateLimit();
 
-    // Validate image size (5MB limit)
+    if (imageBytes.isEmpty) {
+      throw const CargoAnalysisException(
+        code: 'INVALID_IMAGE',
+        message: 'Choose a non-empty cargo photo.',
+      );
+    }
     if (imageBytes.length > 5 * 1024 * 1024) {
       throw const CargoAnalysisException(
         code: 'IMAGE_TOO_LARGE',
@@ -31,11 +35,15 @@ class CargoImageAnalysisService {
       );
     }
 
-    // Validate content type
-    if (!contentType.startsWith('image/')) {
+    final normalizedContentType = contentType.trim().toLowerCase();
+    if (!const {
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    }.contains(normalizedContentType)) {
       throw const CargoAnalysisException(
         code: 'INVALID_CONTENT_TYPE',
-        message: 'Invalid image format. Please provide a valid image file.',
+        message: 'Choose a JPEG, PNG, or WebP cargo photo.',
       );
     }
 
@@ -43,7 +51,7 @@ class CargoImageAnalysisService {
       method: 'POST',
       endpoint: '/ai/cargo/analyze',
       bytes: imageBytes,
-      contentType: contentType,
+      contentType: normalizedContentType,
       timeout: _requestTimeout,
     );
 
@@ -66,7 +74,8 @@ class CargoImageAnalysisService {
       final waitTime = oldest.add(const Duration(minutes: 1)).difference(now);
       throw CargoAnalysisException(
         code: 'RATE_LIMIT_EXCEEDED',
-        message: 'Too many analysis requests. Please wait ${waitTime.inSeconds + 1} seconds before trying again.',
+        message:
+            'Too many analysis requests. Please wait ${waitTime.inSeconds + 1} seconds before trying again.',
       );
     }
   }
@@ -115,7 +124,8 @@ class CargoImageAnalysisService {
         !_vehicleTypeCodes.contains(recommendedVehicleTypeCode)) {
       throw const CargoAnalysisException(
         code: 'INVALID_RESPONSE',
-        message: 'Image analysis response is missing a valid recommended vehicle.',
+        message:
+            'Image analysis response is missing a valid recommended vehicle.',
       );
     }
     return CargoAiAnalysis(
@@ -127,10 +137,7 @@ class CargoImageAnalysisService {
 
 /// Custom exception for cargo analysis errors
 class CargoAnalysisException implements Exception {
-  const CargoAnalysisException({
-    required this.code,
-    required this.message,
-  });
+  const CargoAnalysisException({required this.code, required this.message});
 
   final String code;
   final String message;

@@ -12,9 +12,7 @@ final RegExp _emailRegex = RegExp(
   r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$',
 );
 
-final RegExp _passwordRegex = RegExp(
-  r'^(?=.*[A-Z])(?=.*[a-z])(?=.*\d).{8,}$',
-);
+final RegExp _passwordRegex = RegExp(r'^(?=.*[A-Z])(?=.*[a-z])(?=.*\d).{8,}$');
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -52,15 +50,10 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isSubmitting = false);
 
     if (!result.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.message)));
       return;
     }
-
-    await AuthService.registerDeviceToken(
-      fcmToken: '',
-    );
 
     if (!mounted) return;
 
@@ -96,9 +89,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   } catch (e) {
                     if (!mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Failed to accept policies: $e'),
-                      ),
+                      SnackBar(content: Text('Failed to accept policies: $e')),
                     );
                   }
                 },
@@ -116,9 +107,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(result.message)));
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
@@ -155,7 +145,8 @@ class _LoginScreenState extends State<LoginScreen> {
               obscureText: _obscurePassword,
               textInputAction: TextInputAction.done,
               suffix: IconButton(
-                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
                 icon: Icon(
                   _obscurePassword
                       ? Icons.visibility_outlined
@@ -259,21 +250,18 @@ class _ForgotPasswordEmailScreenState extends State<ForgotPasswordEmailScreen> {
     setState(() => _isSubmitting = false);
 
     if (!result.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.message)));
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(result.message)));
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ForgotPasswordOtpScreen(
-          email: _emailController.text.trim(),
-        ),
+        builder: (_) =>
+            ForgotPasswordOtpScreen(email: _emailController.text.trim()),
       ),
     );
   }
@@ -308,7 +296,8 @@ class ForgotPasswordOtpScreen extends StatefulWidget {
   final String email;
 
   @override
-  State<ForgotPasswordOtpScreen> createState() => _ForgotPasswordOtpScreenState();
+  State<ForgotPasswordOtpScreen> createState() =>
+      _ForgotPasswordOtpScreenState();
 }
 
 class _ForgotPasswordOtpScreenState extends State<ForgotPasswordOtpScreen> {
@@ -406,22 +395,18 @@ class _ForgotPasswordOtpScreenState extends State<ForgotPasswordOtpScreen> {
     setState(() => _isVerifying = false);
 
     if (!result.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.message)));
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(result.message)));
 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ForgotPasswordNewPasswordScreen(
-          email: widget.email,
-          otp: _code,
-        ),
+        builder: (_) =>
+            ForgotPasswordNewPasswordScreen(email: widget.email, otp: _code),
       ),
     );
   }
@@ -451,9 +436,7 @@ class _ForgotPasswordOtpScreenState extends State<ForgotPasswordOtpScreen> {
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
                     maxLength: 6,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                    ],
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     decoration: InputDecoration(
                       counterText: '',
                       filled: true,
@@ -564,15 +547,13 @@ class _ForgotPasswordNewPasswordScreenState
     setState(() => _isUpdating = false);
 
     if (!result.success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(result.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.message)));
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(result.message)));
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
@@ -652,7 +633,8 @@ class _ForgotPasswordNewPasswordScreenState
             const SizedBox(height: 18),
             const NoticePanel(
               icon: Icons.shield_outlined,
-              text: 'Use at least 8 characters with upper, lower, and a number.',
+              text:
+                  'Use at least 8 characters with upper, lower, and a number.',
             ),
           ],
         ),

@@ -455,14 +455,8 @@ class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
   @override
   void initState() {
     super.initState();
-    // If chat metadata is available from shipment, use it immediately
-    final chatUnreadCount = widget.chat?['unreadCount'];
-    if (chatUnreadCount is int) {
-      _unreadCount = chatUnreadCount;
-      _loading = false;
-    } else {
-      _loadUnreadCount();
-    }
+    _unreadCount = (widget.chat?['unreadMessages'] as num?)?.toInt() ?? 0;
+    _loading = false;
   }
 
   Future<void> _loadUnreadCount() async {

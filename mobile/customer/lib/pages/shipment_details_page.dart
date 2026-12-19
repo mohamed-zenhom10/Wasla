@@ -4,10 +4,9 @@ import 'package:main/models/shipment.dart';
 import 'package:main/pages/chat_page.dart';
 import 'package:main/pages/driver_matching_page.dart';
 import 'package:main/screens/home_screen.dart';
-import 'package:main/pages/review_tags_page.dart';
+import 'package:main/pages/rating_page.dart';
 import 'package:main/services/chat_service.dart';
 import 'package:main/services/shipment_service.dart';
-import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
 import 'package:main/utils/pickup_time.dart';
 import 'package:main/utils/restart_shipment_flow.dart';
@@ -30,7 +29,6 @@ class ShipmentDetailsPage extends StatefulWidget {
 
 class _ShipmentDetailsPageState extends State<ShipmentDetailsPage> {
   final _service = ShipmentService();
-  final _walletService = WalletService();
   Shipment? _shipment;
   String? _errorMessage;
   bool _isLoading = false;
@@ -59,21 +57,12 @@ class _ShipmentDetailsPageState extends State<ShipmentDetailsPage> {
   Future<void> _requestShipment() async {
     final shipment = _shipment;
     if (shipment == null || _isLoading) return;
-    if (!await _walletService.hasUsableBalance()) {
-      setState(() {
-        _errorMessage = 'Your wallet balance is negative. Top up your wallet before requesting this shipment.';
-      });
-      return;
-    }
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
     try {
       final updated = await _service.requestShipment(shipment);
-      if (shipment.paymentMethod == 'wallet') {
-        await _walletService.getWallet();
-      }
       if (!mounted) return;
       final homeState = HomeScreenState.instance;
       homeState?.markShipmentSubmitted(updated.id);
@@ -90,14 +79,20 @@ class _ShipmentDetailsPageState extends State<ShipmentDetailsPage> {
           ? 'The wallet balance is too low for this shipment. Top up your wallet or choose cash for the recipient to pay.'
           : error.message;
       if (mounted) setState(() => _errorMessage = message);
+    } catch (error) {
+      if (mounted) setState(() => _errorMessage = error.toString());
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _openReviewTags() async {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const ReviewTagsPage()));
+  Future<void> _openReview() async {
+    final review = await Navigator.of(context).push<ShipmentReview>(
+      MaterialPageRoute<ShipmentReview>(
+        builder: (_) => RatingPage(shipmentId: widget.shipmentId),
+      ),
+    );
+    if (review != null && mounted) await _refresh();
   }
 
   Future<void> _withdrawPrice() async {
@@ -307,12 +302,14 @@ class _ShipmentDetailsPageState extends State<ShipmentDetailsPage> {
                       ),
                   ]),
                 ],
-                if (!widget.readOnly && shipment.status == 'delivered') ...[
+                if (!widget.readOnly &&
+                    shipment.canReview &&
+                    shipment.myReview == null) ...[
                   WaslaButton(
                     text: 'How was your move?',
                     variant: WaslaButtonVariant.secondary,
                     isLoading: _isLoading,
-                    onPressed: _isLoading ? null : _openReviewTags,
+                    onPressed: _isLoading ? null : _openReview,
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -431,14 +428,8 @@ class _ChatBadgeButtonState extends State<_ChatBadgeButton> {
   @override
   void initState() {
     super.initState();
-    // If chat metadata is available from shipment, use it immediately
-    final chatUnreadCount = widget.chat?['unreadCount'];
-    if (chatUnreadCount is int) {
-      _unreadCount = chatUnreadCount;
-      _loading = false;
-    } else {
-      _loadUnreadCount();
-    }
+    _unreadCount = (widget.chat?['unreadMessages'] as num?)?.toInt() ?? 0;
+    _loading = false;
   }
 
   Future<void> _loadUnreadCount() async {

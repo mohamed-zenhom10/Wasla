@@ -26,20 +26,21 @@ class NotificationItem {
         data: json['data'] is Map
             ? Map<String, dynamic>.from(json['data'] as Map)
             : <String, dynamic>{},
-        read: json['read'] == true,
-        createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+        read: json['readAt'] != null || json['read'] == true,
+        createdAt:
+            DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
             DateTime.now(),
       );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'type': type,
-        'title': title,
-        'body': body,
-        'data': data,
-        'read': read,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'type': type,
+    'title': title,
+    'body': body,
+    'data': data,
+    'read': read,
+    'createdAt': createdAt.toIso8601String(),
+  };
 }
 
 class NotificationPage {
@@ -59,8 +60,10 @@ class NotificationPage {
       NotificationPage(
         notifications: (json['notifications'] as List? ?? const [])
             .whereType<Map>()
-            .map((item) =>
-                NotificationItem.fromJson(Map<String, dynamic>.from(item)))
+            .map(
+              (item) =>
+                  NotificationItem.fromJson(Map<String, dynamic>.from(item)),
+            )
             .toList(),
         page: (json['page'] as num?)?.toInt() ?? 1,
         hasMore: json['hasMore'] == true,
@@ -73,6 +76,10 @@ class UnreadCount {
 
   final int count;
 
-  factory UnreadCount.fromJson(Map<String, dynamic> json) =>
-      UnreadCount(count: (json['count'] as num?)?.toInt() ?? 0);
+  factory UnreadCount.fromJson(Map<String, dynamic> json) => UnreadCount(
+    count:
+        (json['unreadCount'] as num?)?.toInt() ??
+        (json['count'] as num?)?.toInt() ??
+        0,
+  );
 }

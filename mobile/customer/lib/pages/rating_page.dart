@@ -27,7 +27,7 @@ class _RatingPageState extends State<RatingPage> {
   final _service = ShipmentService();
   final _commentController = TextEditingController();
 
-  int _rating = 5;
+  int? _rating;
   int? _vehicleRating;
   int? _serviceRating;
   final Set<String> _selectedTagIds = {};
@@ -61,7 +61,12 @@ class _RatingPageState extends State<RatingPage> {
       if (!mounted) return;
       setState(() {
         _availableTags = catalog.reviewTags
-            .where((tag) => tag.isActive && (tag.direction == null || tag.direction == 'customer_to_driver'))
+            .where(
+              (tag) =>
+                  tag.isActive &&
+                  (tag.direction == null ||
+                      tag.direction == 'customer_to_driver'),
+            )
             .toList();
         _isLoadingCatalog = false;
       });
@@ -73,6 +78,13 @@ class _RatingPageState extends State<RatingPage> {
 
   Future<void> _submit() async {
     if (_isSubmitting) return;
+    final rating = _rating;
+    if (rating == null) {
+      setState(
+        () => _errorMessage = 'Select a driver rating before submitting.',
+      );
+      return;
+    }
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -83,7 +95,7 @@ class _RatingPageState extends State<RatingPage> {
       if (widget.isGroup && widget.groupId != null) {
         review = await _service.submitShipmentGroupReview(
           groupId: widget.groupId!,
-          rating: _rating,
+          rating: rating,
           vehicleRating: _vehicleRating,
           serviceRating: _serviceRating,
           comment: _commentController.text.trim(),
@@ -92,7 +104,7 @@ class _RatingPageState extends State<RatingPage> {
       } else {
         review = await _service.submitShipmentReview(
           shipmentId: widget.shipmentId,
-          rating: _rating,
+          rating: rating,
           vehicleRating: _vehicleRating,
           serviceRating: _serviceRating,
           comment: _commentController.text.trim(),
@@ -133,7 +145,10 @@ class _RatingPageState extends State<RatingPage> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 16,
+                ),
                 children: [
                   Text(
                     'How was your experience with the driver?',
@@ -151,7 +166,9 @@ class _RatingPageState extends State<RatingPage> {
                               ? null
                               : () => setState(() => _rating = star),
                           icon: Icon(
-                            star <= _rating ? Icons.star : Icons.star_border,
+                            star <= (_rating ?? 0)
+                                ? Icons.star
+                                : Icons.star_border,
                             color: Colors.amber,
                             size: 36,
                           ),
@@ -161,11 +178,15 @@ class _RatingPageState extends State<RatingPage> {
                   ),
                   const SizedBox(height: 24),
                   _buildSubRating('Vehicle rating', _vehicleRating, (val) {
-                    if (!isAlreadyReviewed) setState(() => _vehicleRating = val);
+                    if (!isAlreadyReviewed) {
+                      setState(() => _vehicleRating = val);
+                    }
                   }),
                   const SizedBox(height: 12),
                   _buildSubRating('Service rating', _serviceRating, (val) {
-                    if (!isAlreadyReviewed) setState(() => _serviceRating = val);
+                    if (!isAlreadyReviewed) {
+                      setState(() => _serviceRating = val);
+                    }
                   }),
                   const SizedBox(height: 24),
                   if (_isLoadingCatalog)
@@ -187,9 +208,14 @@ class _RatingPageState extends State<RatingPage> {
                                   setState(() {
                                     if (selected) {
                                       if (_selectedTagIds.length >= 10) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('Maximum 10 tags allowed.')),
-                                        );
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Maximum 10 tags allowed.',
+                                                ),
+                                              ),
+                                            );
                                         return;
                                       }
                                       _selectedTagIds.add(tag.id);
@@ -198,14 +224,19 @@ class _RatingPageState extends State<RatingPage> {
                                     }
                                   });
                                 },
-                          selectedColor: AppColors.darkGreen.withValues(alpha: 0.2),
+                          selectedColor: AppColors.darkGreen.withValues(
+                            alpha: 0.2,
+                          ),
                           checkmarkColor: AppColors.darkGreen,
                         );
                       }).toList(),
                     ),
                     const SizedBox(height: 24),
                   ],
-                  Text('Additional comments (optional)', style: AppTypography.labelMd),
+                  Text(
+                    'Additional comments (optional)',
+                    style: AppTypography.labelMd,
+                  ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _commentController,
@@ -242,7 +273,11 @@ class _RatingPageState extends State<RatingPage> {
     );
   }
 
-  Widget _buildSubRating(String title, int? currentVal, ValueChanged<int?> onChanged) {
+  Widget _buildSubRating(
+    String title,
+    int? currentVal,
+    ValueChanged<int?> onChanged,
+  ) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -261,7 +296,9 @@ class _RatingPageState extends State<RatingPage> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Icon(
-                    currentVal != null && star <= currentVal ? Icons.star : Icons.star_border,
+                    currentVal != null && star <= currentVal
+                        ? Icons.star
+                        : Icons.star_border,
                     color: Colors.amber,
                     size: 20,
                   ),

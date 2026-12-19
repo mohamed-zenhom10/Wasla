@@ -154,6 +154,47 @@ void main() {
     },
   );
 
+  test('sends cash recipient payer details using documented fields', () async {
+    AuthService.replaceHttpClientForTesting(
+      MockClient((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/shipments');
+        expect(jsonDecode(request.body), {
+          'cargoCategoryId': '1',
+          'cargoDescription': 'Boxes',
+          'itemCount': 1,
+          'helpersCount': 0,
+          'pickup': {'address': 'Nasr City', 'lat': 30.0444, 'lng': 31.2357},
+          'dropoff': {'address': 'Maadi', 'lat': 30.0131, 'lng': 31.2089},
+          'pickupType': 'now',
+          'paymentMethod': 'cash',
+          'farePaidBy': 'recipient',
+          'recipientName': 'Mona',
+          'recipientPhone': '+201012345678',
+        });
+        return _response({
+          'shipment': {'id': '13', 'status': 'draft'},
+        }, statusCode: 201);
+      }),
+    );
+
+    final shipment = await service.createDraft(
+      catalog: _catalog(),
+      cargoCategoryId: '1',
+      cargoDescription: 'Boxes',
+      itemCount: 1,
+      pickup: _pickup,
+      dropoff: _dropoff,
+      pickupType: 'now',
+      paymentMethod: 'cash',
+      farePaidBy: 'recipient',
+      recipientName: 'Mona',
+      recipientPhone: '+201012345678',
+    );
+
+    expect(shipment.id, '13');
+  });
+
   test('uploads raw photo bytes and removes uploaded photos', () async {
     final shipment = Shipment.fromJson({
       'id': '12',
@@ -496,7 +537,11 @@ void main() {
             'tripStatus': 'heading_to_dropoff',
             'signal': 'live',
             'nextStop': 'dropoff',
-            'driverLocation': {'lat': 30.0213, 'lng': 31.2219, 'accuracyM': 12.5},
+            'driverLocation': {
+              'lat': 30.0213,
+              'lng': 31.2219,
+              'accuracyM': 12.5,
+            },
             'distanceToNextStopM': 4120,
           },
         });
@@ -541,7 +586,11 @@ void main() {
             'trip': {
               'id': '7',
               'status': 'assigned',
-              'driver': {'id': '15', 'name': 'Ahmed Ali', 'phone': '+201055512345'},
+              'driver': {
+                'id': '15',
+                'name': 'Ahmed Ali',
+                'phone': '+201055512345',
+              },
               'vehicle': {
                 'vehicleTypeId': '2',
                 'plateNumber': 'ABC 123',
@@ -561,6 +610,77 @@ void main() {
     expect(shipment.trip?.driverName, 'Ahmed Ali');
     expect(shipment.trip?.plateNumber, 'ABC 123');
   });
+
+  test(
+    'parses the updated shipment returned after review submission',
+    () async {
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/shipments/12/review');
+          expect(jsonDecode(request.body), {'rating': 5});
+          return _response({
+            'shipment': {
+              'id': '12',
+              'status': 'delivered',
+              'myReview': {
+                'id': 'review-1',
+                'rating': 5,
+                'comment': 'Careful delivery',
+                'createdAt': '2026-12-19T10:00:00Z',
+              },
+            },
+          }, statusCode: 201);
+        }),
+      );
+
+      final review = await service.submitShipmentReview(
+        shipmentId: '12',
+        rating: 5,
+      );
+
+      expect(review.id, 'review-1');
+      expect(review.rating, 5);
+      expect(review.comment, 'Careful delivery');
+    },
+  );
+
+  test(
+    'parses the updated Group Order returned after review submission',
+    () async {
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/shipment-groups/group-4/review');
+          return _response({
+            'group': {
+              'id': 'group-4',
+              'status': 'delivered',
+              'stops': [],
+              'quotes': [],
+              'timeline': [],
+              'myReview': {
+                'id': 'review-4',
+                'rating': 4,
+                'tagIds': ['tag-1'],
+                'createdAt': '2026-12-19T10:00:00Z',
+              },
+            },
+          }, statusCode: 201);
+        }),
+      );
+
+      final review = await service.submitShipmentGroupReview(
+        groupId: 'group-4',
+        rating: 4,
+        tagIds: ['tag-1'],
+      );
+
+      expect(review.id, 'review-4');
+      expect(review.rating, 4);
+      expect(review.tagIds, ['tag-1']);
+    },
+  );
 }
 
 ShipmentCatalog _catalog() => const ShipmentCatalog(

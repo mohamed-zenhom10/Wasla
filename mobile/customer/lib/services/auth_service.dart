@@ -163,7 +163,8 @@ class AuthService {
         final errorMap = error is Map ? error : const <String, dynamic>{};
         final code = errorMap['code']?.toString() ?? 'REQUEST_FAILED';
         final message =
-            errorMap['message']?.toString() ?? 'The request could not be completed.';
+            errorMap['message']?.toString() ??
+            'The request could not be completed.';
         throw AuthenticatedApiException(
           code: code,
           field: errorMap['field']?.toString(),
@@ -224,11 +225,12 @@ class AuthService {
       final errorMap = error is Map<String, dynamic>
           ? error
           : (error is Map
-              ? Map<String, dynamic>.from(error)
-              : const <String, dynamic>{});
+                ? Map<String, dynamic>.from(error)
+                : const <String, dynamic>{});
       final code = errorMap['code']?.toString() ?? 'REQUEST_FAILED';
       final message =
-          errorMap['message']?.toString() ?? 'The request could not be completed.';
+          errorMap['message']?.toString() ??
+          'The request could not be completed.';
       if (response.statusCode == 401 && code == 'SESSION_ENDED') {
         await clearSession();
         markSessionExpired();
@@ -286,7 +288,7 @@ class AuthService {
   }) async {
     return _request(
       endpoint: '/auth/verify-email',
-      payload: {'email': email.trim(), 'code': code.trim(), 'otp': code.trim()},
+      payload: {'email': email.trim(), 'code': code.trim()},
       successMessage: 'Email verified successfully.',
       onSuccess: (payload) => _sessionFromPayload(payload),
     );
@@ -319,9 +321,7 @@ class AuthService {
       endpoint: '/auth/reset-password',
       payload: {
         'email': email.trim(),
-        'otp': otp.trim(),
         'code': otp.trim(),
-        'password': password,
         'newPassword': password,
       },
       successMessage: 'Password updated successfully.',
@@ -334,27 +334,24 @@ class AuthService {
       final platform = defaultTargetPlatform == TargetPlatform.iOS
           ? 'ios'
           : defaultTargetPlatform == TargetPlatform.android
-              ? 'android'
-              : 'web';
+          ? 'android'
+          : 'web';
       await apiRequest(
         method: 'PUT',
         endpoint: '/me/devices',
-        body: {
-          'token': fcmToken,
-          'platform': platform,
-          'app': 'customer',
-        },
+        body: {'fcmToken': fcmToken, 'platform': platform, 'app': 'customer'},
       );
     } catch (_) {
       // Best effort device registration
     }
   }
 
-  static Future<void> unregisterDeviceToken() async {
+  static Future<void> unregisterDeviceToken({required String fcmToken}) async {
     try {
       await apiRequest(
         method: 'DELETE',
         endpoint: '/me/devices',
+        body: {'fcmToken': fcmToken},
       );
     } catch (_) {
       // Best effort device unregistration
@@ -362,7 +359,6 @@ class AuthService {
   }
 
   static Future<AuthResult> logout() async {
-    await unregisterDeviceToken();
     final session = await loadSession();
     final refreshToken = session?.refreshToken;
 
@@ -382,10 +378,7 @@ class AuthService {
             await clearSession();
           }
           return AuthResult.failure(
-            message: _messageFromPayload(
-              decoded,
-              fallback: 'Logout failed.',
-            ),
+            message: _messageFromPayload(decoded, fallback: 'Logout failed.'),
           );
         }
       }
@@ -451,7 +444,8 @@ class AuthService {
 
   static Future<void> saveSession(AuthSession session) async {
     await _secureStorage.write(key: 'wasla_auth_token', value: session.token);
-    if (session.refreshToken != null && session.refreshToken!.trim().isNotEmpty) {
+    if (session.refreshToken != null &&
+        session.refreshToken!.trim().isNotEmpty) {
       await _secureStorage.write(
         key: 'wasla_refresh_token',
         value: session.refreshToken,
@@ -703,7 +697,9 @@ class AuthService {
   }) {
     final error = payload['error'];
     final rawMessage =
-        payload['message'] ?? (error is Map ? error['message'] : error) ?? payload['detail'];
+        payload['message'] ??
+        (error is Map ? error['message'] : error) ??
+        payload['detail'];
     if (rawMessage is String && rawMessage.trim().isNotEmpty) {
       return rawMessage;
     }

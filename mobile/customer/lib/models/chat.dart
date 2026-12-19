@@ -90,3 +90,33 @@ class ChatMeta {
     );
   }
 }
+
+class ChatSnapshot {
+  const ChatSnapshot({
+    required this.meta,
+    required this.messages,
+    required this.hasMore,
+  });
+
+  final ChatMeta meta;
+  final List<ChatMessage> messages;
+  final bool hasMore;
+
+  factory ChatSnapshot.fromJson(Map<String, dynamic> json) {
+    final rawMessages = json['messages'];
+    if (rawMessages is! List) {
+      throw const FormatException('Chat response is missing messages.');
+    }
+    return ChatSnapshot(
+      meta: ChatMeta.fromJson(json),
+      messages: rawMessages
+          .whereType<Map>()
+          .map(
+            (message) =>
+                ChatMessage.fromJson(Map<String, dynamic>.from(message)),
+          )
+          .toList(),
+      hasMore: json['hasMore'] == true,
+    );
+  }
+}

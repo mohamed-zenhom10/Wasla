@@ -16,7 +16,10 @@ void main() {
     FlutterSecureStorage.setMockInitialValues(<String, String>{
       'wasla_auth_token': 'customer-access',
       'wasla_refresh_token': 'customer-refresh',
-      'wasla_token_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch.toString(),
+      'wasla_token_expiry': DateTime.now()
+          .add(const Duration(hours: 1))
+          .millisecondsSinceEpoch
+          .toString(),
     });
     AuthService.replaceHttpClientForTesting(http.Client());
     service = WalletService();
@@ -26,85 +29,91 @@ void main() {
     AuthService.replaceHttpClientForTesting(http.Client());
   });
 
-  test('parses the wallet response with negative balance and pending data', () async {
-    AuthService.replaceHttpClientForTesting(
-      MockClient((request) async {
-        expect(request.url.path, '/api/me/wallet');
-        return http.Response(
-          jsonEncode({
-            'wallet': {
-              'balance': '-50.00',
-              'available': '-50.00',
-              'pendingTopups': {'count': 1, 'amount': '500.00'},
-              'pendingWithdrawal': {'amount': '20.00'},
-              'defaultPaymentMethod': 'wallet',
-            },
-          }),
-          200,
-        );
-      }),
-    );
+  test(
+    'parses the wallet response with negative balance and pending data',
+    () async {
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          expect(request.url.path, '/api/me/wallet');
+          return http.Response(
+            jsonEncode({
+              'wallet': {
+                'balance': '-50.00',
+                'available': '-50.00',
+                'pendingTopups': {'count': 1, 'amount': '500.00'},
+                'pendingWithdrawal': {'amount': '20.00'},
+                'defaultPaymentMethod': 'wallet',
+              },
+            }),
+            200,
+          );
+        }),
+      );
 
-    final wallet = await service.getWallet();
+      final wallet = await service.getWallet();
 
-    expect(wallet.balance, '-50.00');
-    expect(wallet.available, '-50.00');
-    expect(wallet.isNegative, isTrue);
-    expect(wallet.pendingTopups.count, 1);
-    expect(wallet.pendingTopups.amount, '500.00');
-    expect(wallet.pendingWithdrawal?.amount, '20.00');
-    expect(wallet.defaultPaymentMethod, 'wallet');
-  });
+      expect(wallet.balance, '-50.00');
+      expect(wallet.available, '-50.00');
+      expect(wallet.isNegative, isTrue);
+      expect(wallet.pendingTopups.count, 1);
+      expect(wallet.pendingTopups.amount, '500.00');
+      expect(wallet.pendingWithdrawal?.amount, '20.00');
+      expect(wallet.defaultPaymentMethod, 'wallet');
+    },
+  );
 
-  test('fetches payout account and saves a replacement payout account', () async {
-    AuthService.replaceHttpClientForTesting(
-      MockClient((request) async {
-        if (request.url.path == '/api/me/payout-account') {
-          if (request.method == 'GET') {
+  test(
+    'fetches payout account and saves a replacement payout account',
+    () async {
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          if (request.url.path == '/api/me/payout-account') {
+            if (request.method == 'GET') {
+              return http.Response(
+                jsonEncode({
+                  'payoutAccount': {
+                    'method': 'bank_account',
+                    'holderName': 'Ahmed Hassan',
+                    'bankName': 'National Bank of Egypt',
+                    'accountLast4': '2631',
+                    'status': 'pending',
+                  },
+                }),
+                200,
+              );
+            }
             return http.Response(
               jsonEncode({
                 'payoutAccount': {
-                  'method': 'bank_account',
-                  'holderName': 'Ahmed Hassan',
-                  'bankName': 'National Bank of Egypt',
-                  'accountLast4': '2631',
+                  'method': 'wallet',
+                  'holderName': 'Mona Ali',
+                  'bankName': 'Vodafone Cash',
+                  'accountLast4': '4567',
                   'status': 'pending',
                 },
               }),
               200,
             );
           }
-          return http.Response(
-            jsonEncode({
-              'payoutAccount': {
-                'method': 'wallet',
-                'holderName': 'Mona Ali',
-                'bankName': 'Vodafone Cash',
-                'accountLast4': '4567',
-                'status': 'pending',
-              },
-            }),
-            200,
-          );
-        }
-        throw Exception('Unexpected request: ${request.url}');
-      }),
-    );
+          throw Exception('Unexpected request: ${request.url}');
+        }),
+      );
 
-    final account = await service.getPayoutAccount();
-    expect(account?.method, 'bank_account');
-    expect(account?.accountLast4, '2631');
-    expect(account?.status, 'pending');
+      final account = await service.getPayoutAccount();
+      expect(account?.method, 'bank_account');
+      expect(account?.accountLast4, '2631');
+      expect(account?.status, 'pending');
 
-    final saved = await service.savePayoutAccount(
-      method: 'wallet',
-      holderName: 'Mona Ali',
-      bankName: 'Vodafone Cash',
-      accountNumber: 'EG380019000500000000263180002',
-    );
-    expect(saved?.method, 'wallet');
-    expect(saved?.accountLast4, '4567');
-  });
+      final saved = await service.savePayoutAccount(
+        method: 'wallet',
+        holderName: 'Mona Ali',
+        bankName: 'Vodafone Cash',
+        accountNumber: 'EG380019000500000000263180002',
+      );
+      expect(saved?.method, 'wallet');
+      expect(saved?.accountLast4, '4567');
+    },
+  );
 
   test('fetches paginated top-ups with hasMore', () async {
     AuthService.replaceHttpClientForTesting(
@@ -143,11 +152,7 @@ void main() {
         expect(request.url.path, '/api/me/wallet/topups');
         expect(request.url.queryParameters['page'], '2');
         return http.Response(
-          jsonEncode({
-            'topups': <dynamic>[],
-            'page': 2,
-            'hasMore': false,
-          }),
+          jsonEncode({'topups': <dynamic>[], 'page': 2, 'hasMore': false}),
           200,
         );
       }),
@@ -157,6 +162,48 @@ void main() {
     expect(second.items, isEmpty);
     expect(second.hasMore, isFalse);
   });
+
+  test(
+    'submits top-up receipt with documented query and raw image body',
+    () async {
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/me/wallet/topups');
+          expect(request.url.queryParameters, {
+            'amount': '500.00',
+            'reference': 'transfer-123',
+          });
+          expect(request.headers['content-type'], 'image/png');
+          expect(request.bodyBytes, [0x89, 0x50, 0x4e, 0x47]);
+          return http.Response(
+            jsonEncode({
+              'topup': {
+                'id': '8',
+                'amount': '500.00',
+                'status': 'awaiting_verification',
+                'reference': 'transfer-123',
+                'proofUrl': 'https://example.test/receipt',
+                'createdAt': '2026-12-19T10:00:00Z',
+              },
+            }),
+            201,
+          );
+        }),
+      );
+
+      final topup = await service.createTopup(
+        amount: '500.00',
+        reference: ' transfer-123 ',
+        bytes: [0x89, 0x50, 0x4e, 0x47],
+        contentType: 'image/png',
+      );
+
+      expect(topup.id, '8');
+      expect(topup.status, 'awaiting_verification');
+      expect(topup.amount, '500.00');
+    },
+  );
 
   test('fetches paginated withdrawals with hasMore', () async {
     AuthService.replaceHttpClientForTesting(

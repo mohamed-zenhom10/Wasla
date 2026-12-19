@@ -41,6 +41,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class HomeScreenState extends State<HomeScreen> {
+  static const bool _createGroupOrderEnabled = false;
+
   static HomeScreenState? _instance;
   final _pickupController = TextEditingController();
   final _destinationController = TextEditingController();
@@ -489,12 +491,14 @@ class HomeScreenState extends State<HomeScreen> {
                 onPressed: _requestMove,
                 borderRadius: 8,
               ),
-              const SizedBox(height: 12),
-              WaslaButtonTwo(
-                text: 'Create Group Order',
-                onPressed: _createGroupOrder,
-                borderRadius: 8,
-              ),
+              if (_createGroupOrderEnabled) ...[
+                const SizedBox(height: 12),
+                WaslaButtonTwo(
+                  text: 'Create Group Order',
+                  onPressed: _createGroupOrder,
+                  borderRadius: 8,
+                ),
+              ],
               if (_activeBookingDrafts.isNotEmpty) ...[
                 for (final draft in _activeBookingDrafts) ...[
                   const SizedBox(height: 8),

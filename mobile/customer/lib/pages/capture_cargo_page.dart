@@ -13,7 +13,6 @@ import 'package:main/services/auth_service.dart';
 import 'package:main/services/cargo_order_service.dart';
 import 'package:main/services/cargo_image_analysis_service.dart';
 import 'package:main/services/shipment_service.dart';
-import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
 
 const int _maxCargoPhotoBytes = 5 * 1024 * 1024;
@@ -69,7 +68,6 @@ class CaptureCargoPage extends StatefulWidget {
 class _CaptureCargoPageState extends State<CaptureCargoPage> {
   final _picker = ImagePicker();
   final _service = ShipmentService();
-  final _walletService = WalletService();
   bool _isSubmitting = false;
   bool _isAnalyzing = false;
   String? _errorMessage;
@@ -105,7 +103,10 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
     } on CargoAnalysisException catch (error) {
       _showError('${error.message} (${error.code})', field: 'photos');
     } on AuthenticatedApiException catch (error) {
-      _showError('Cargo image analysis failed: ${error.message}', field: 'photos');
+      _showError(
+        'Cargo image analysis failed: ${error.message}',
+        field: 'photos',
+      );
     } on TimeoutException catch (error) {
       final timeoutSeconds = error.duration?.inSeconds ?? 30;
       _showError(
@@ -255,13 +256,6 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
       );
       return;
     }
-    if (!await _walletService.hasUsableBalance()) {
-      _showError(
-        'Your wallet balance is negative. Top up your wallet before requesting a shipment.',
-        field: 'paymentMethod',
-      );
-      return;
-    }
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -349,9 +343,6 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
 
       shipment = await _service.requestQuotes(shipment);
       widget.draft.shipment = shipment;
-      if (widget.draft.paymentMethod == 'wallet') {
-        await _walletService.getWallet();
-      }
       if (!mounted) return;
       final nextPage = widget.draft.useAiEstimate
           ? AiEstimatingPage(draft: widget.draft)
@@ -519,10 +510,7 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
             style: AppTypography.bodySm,
           ),
           const SizedBox(height: 16),
-          Text(
-            '$_photoCount / 10 photos',
-            style: AppTypography.bodySm,
-          ),
+          Text('$_photoCount / 10 photos', style: AppTypography.bodySm),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _isSubmitting || _photoCount >= 10

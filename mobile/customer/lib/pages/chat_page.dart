@@ -65,24 +65,19 @@ class _ChatPageState extends State<ChatPage> {
       _error = null;
     });
     try {
-      final msgs = _isGroup
-          ? await _service.getGroupMessages(_contextId)
-          : await _service.getShipmentMessages(_contextId);
-      final meta = _isGroup
-          ? await _service.getGroupChatMeta(_contextId)
-          : await _service.getShipmentChatMeta(_contextId);
+      final snapshot = _isGroup
+          ? await _service.getGroupChat(_contextId)
+          : await _service.getShipmentChat(_contextId);
       if (!mounted) return;
       setState(() {
-        _messages = msgs;
-        _isClosed = meta.isClosed;
-        _closedReason = meta.closedReason;
+        _messages = snapshot.messages;
+        _isClosed = snapshot.meta.isClosed;
+        _closedReason = snapshot.meta.closedReason;
+        _hasMoreOlder = snapshot.hasMore;
         _isLoading = false;
       });
       if (!_isClosed) {
         _startPolling();
-      }
-      if (!_isGroup) {
-        _service.markShipmentRead(_contextId).catchError((_) {});
       }
     } on ShipmentApiException catch (e) {
       if (mounted) {
@@ -112,35 +107,24 @@ class _ChatPageState extends State<ChatPage> {
     }
     final lastId = _messages.isNotEmpty ? _messages.last.id : null;
     try {
-      final newMsgs = _isGroup
-          ? await _service.getGroupMessages(_contextId, after: lastId)
-          : await _service.getShipmentMessages(_contextId, after: lastId);
+      final snapshot = _isGroup
+          ? await _service.getGroupChat(_contextId, after: lastId)
+          : await _service.getShipmentChat(_contextId, after: lastId);
       if (!mounted) return;
 
-      // Check if chat is now closed via new messages or meta
-      final meta = _isGroup
-          ? await _service.getGroupChatMeta(_contextId)
-          : await _service.getShipmentChatMeta(_contextId);
-      if (mounted && meta.isClosed) {
+      if (snapshot.meta.isClosed) {
         setState(() {
           _isClosed = true;
-          _closedReason = meta.closedReason;
+          _closedReason = snapshot.meta.closedReason;
         });
         _pollTimer?.cancel();
         return;
       }
 
-      // If chat was read-only and now becomes open (driver accepted), refresh UI
-      if (widget.readOnly && !meta.isClosed) {
-        // The backend will return open: true in meta when driver accepts
-        // But ChatPage.readOnly is fixed from parent, so we don't change it
-        // Parent will refresh when returning from chat page
-      }
-
-      if (newMsgs.isNotEmpty) {
+      if (snapshot.messages.isNotEmpty) {
         final existing = _messages.map((m) => m.id).toSet();
         final merged = [..._messages];
-        for (final m in newMsgs) {
+        for (final m in snapshot.messages) {
           if (!existing.contains(m.id)) {
             merged.add(m);
             existing.add(m.id);
@@ -165,21 +149,18 @@ class _ChatPageState extends State<ChatPage> {
     _loadingOlder = true;
     final oldestId = _messages.first.id;
     try {
-      final older = _isGroup
-          ? await _service.getGroupMessages(_contextId, before: oldestId)
-          : await _service.getShipmentMessages(_contextId, before: oldestId);
+      final snapshot = _isGroup
+          ? await _service.getGroupChat(_contextId, before: oldestId)
+          : await _service.getShipmentChat(_contextId, before: oldestId);
       if (!mounted) return;
-      if (older.isEmpty) {
-        _hasMoreOlder = false;
-      } else {
-        final existing = _messages.map((m) => m.id).toSet();
-        final merged = [
-          ...older.where((m) => !existing.contains(m.id)),
-          ..._messages,
-        ];
-        merged.sort((a, b) => a.createdAt.compareTo(b.createdAt));
-        setState(() => _messages = merged);
-      }
+      _hasMoreOlder = snapshot.hasMore;
+      final existing = _messages.map((m) => m.id).toSet();
+      final merged = [
+        ...snapshot.messages.where((m) => !existing.contains(m.id)),
+        ..._messages,
+      ];
+      merged.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      setState(() => _messages = merged);
     } catch (_) {}
     _loadingOlder = false;
   }
@@ -305,15 +286,10 @@ class _ChatPageState extends State<ChatPage> {
       if (_isGroup) {
         msg = await _service.uploadGroupPhoto(_contextId, bytes, contentType);
       } else {
-        final url = await _service.uploadShipmentPhoto(
+        msg = await _service.uploadShipmentPhoto(
           _contextId,
           bytes,
           contentType,
-        );
-        msg = await _service.sendShipmentMessage(
-          _contextId,
-          type: 'image',
-          content: url,
         );
       }
       if (!mounted) return;
@@ -486,9 +462,9 @@ class _ChatPageState extends State<ChatPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (m.messageType == 'text' && m.content != null) Text(m.content!),
-            if (m.messageType == 'image' && m.content != null)
+            if (m.messageType == 'image' && (m.imageUrl ?? m.content) != null)
               Image.network(
-                m.content!,
+                m.imageUrl ?? m.content!,
                 width: 200,
                 height: 200,
                 fit: BoxFit.cover,

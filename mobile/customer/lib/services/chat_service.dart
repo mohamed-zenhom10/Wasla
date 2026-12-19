@@ -3,33 +3,35 @@ import 'package:main/services/auth_service.dart';
 import 'package:main/services/shipment_service.dart';
 
 class ChatService {
-  Future<ChatMeta> getShipmentChatMeta(String shipmentId) async {
+  Future<ChatSnapshot> getShipmentChat(
+    String shipmentId, {
+    String? before,
+    String? after,
+  }) async {
     final response = await _request(
       method: 'GET',
       endpoint: '/shipments/$shipmentId/chat',
+      query: _messageQuery(before: before, after: after),
     );
-    return ChatMeta.fromJson(response);
+    return ChatSnapshot.fromJson(response);
+  }
+
+  Future<ChatMeta> getShipmentChatMeta(String shipmentId) async {
+    final shipment = await ShipmentService().getShipment(shipmentId);
+    final chat = shipment.chat;
+    return ChatMeta.fromJson(chat == null ? const {} : {'chat': chat});
   }
 
   Future<List<ChatMessage>> getShipmentMessages(
     String shipmentId, {
     String? before,
     String? after,
-    int limit = 50,
   }) async {
-    final query = <String, String>{};
-    if (before != null) query['before'] = before;
-    if (after != null) query['after'] = after;
-    final response = await _request(
-      method: 'GET',
-      endpoint: '/shipments/$shipmentId/chat/messages',
-      query: query,
-    );
-    final list = response['messages'] as List? ?? const [];
-    return list
-        .whereType<Map>()
-        .map((m) => ChatMessage.fromJson(Map<String, dynamic>.from(m)))
-        .toList();
+    return (await getShipmentChat(
+      shipmentId,
+      before: before,
+      after: after,
+    )).messages;
   }
 
   Future<ChatMessage> sendShipmentMessage(
@@ -39,13 +41,10 @@ class ChatService {
     double? lat,
     double? lng,
   }) async {
-    final body = <String, dynamic>{'type': type};
-    if (content != null) body['content'] = content;
-    if (lat != null) body['lat'] = lat;
-    if (lng != null) body['lng'] = lng;
+    final body = _messageBody(type: type, content: content, lat: lat, lng: lng);
     final response = await _request(
       method: 'POST',
-      endpoint: '/shipments/$shipmentId/chat/messages',
+      endpoint: '/shipments/$shipmentId/chat',
       body: body,
     );
     final msg = response['message'];
@@ -56,7 +55,7 @@ class ChatService {
     );
   }
 
-  Future<String> uploadShipmentPhoto(
+  Future<ChatMessage> uploadShipmentPhoto(
     String shipmentId,
     List<int> bytes,
     String contentType,
@@ -67,44 +66,39 @@ class ChatService {
       bytes: bytes,
       contentType: contentType,
     );
-    return response['url']?.toString() ?? '';
-  }
-
-  Future<void> markShipmentRead(String shipmentId) async {
-    await _request(
-      method: 'POST',
-      endpoint: '/shipments/$shipmentId/chat/read',
+    final message = response['message'];
+    if (message is Map) {
+      return ChatMessage.fromJson(Map<String, dynamic>.from(message));
+    }
+    throw const ShipmentApiException(
+      code: 'INVALID_RESPONSE',
+      message: 'Missing uploaded chat photo message.',
     );
   }
 
-  // Group chat
-  Future<ChatMeta> getGroupChatMeta(String groupId) async {
+  Future<ChatSnapshot> getGroupChat(
+    String groupId, {
+    String? before,
+    String? after,
+  }) async {
     final response = await _request(
       method: 'GET',
       endpoint: '/shipment-groups/$groupId/chat',
+      query: _messageQuery(before: before, after: after),
     );
-    return ChatMeta.fromJson(response);
+    return ChatSnapshot.fromJson(response);
+  }
+
+  Future<ChatMeta> getGroupChatMeta(String groupId) async {
+    return (await getGroupChat(groupId)).meta;
   }
 
   Future<List<ChatMessage>> getGroupMessages(
     String groupId, {
     String? before,
     String? after,
-    int limit = 50,
   }) async {
-    final query = <String, String>{'limit': '$limit'};
-    if (before != null) query['before'] = before;
-    if (after != null) query['after'] = after;
-    final response = await _request(
-      method: 'GET',
-      endpoint: '/shipment-groups/$groupId/chat',
-      query: query,
-    );
-    final list = response['messages'] as List? ?? const [];
-    return list
-        .whereType<Map>()
-        .map((m) => ChatMessage.fromJson(Map<String, dynamic>.from(m)))
-        .toList();
+    return (await getGroupChat(groupId, before: before, after: after)).messages;
   }
 
   Future<ChatMessage> sendGroupMessage(
@@ -114,12 +108,7 @@ class ChatService {
     double? lat,
     double? lng,
   }) async {
-    final body = <String, dynamic>{
-      'type': type,
-      ...?content != null ? {'text': content} : null,
-      ...?lat != null ? {'lat': lat} : null,
-      ...?lng != null ? {'lng': lng} : null,
-    };
+    final body = _messageBody(type: type, content: content, lat: lat, lng: lng);
     final response = await _request(
       method: 'POST',
       endpoint: '/shipment-groups/$groupId/chat',
@@ -180,5 +169,28 @@ class ChatService {
         details: error.details,
       );
     }
+  }
+
+  Map<String, String> _messageQuery({String? before, String? after}) => {
+    ...?(before == null ? null : {'before': before}),
+    ...?(after == null ? null : {'after': after}),
+  };
+
+  Map<String, dynamic> _messageBody({
+    required String type,
+    String? content,
+    double? lat,
+    double? lng,
+  }) {
+    if (type == 'text' && content != null) return {'text': content};
+    if (type == 'location' && lat != null && lng != null) {
+      return {
+        'location': {'lat': lat, 'lng': lng},
+      };
+    }
+    throw const ShipmentApiException(
+      code: 'INVALID_INPUT',
+      message: 'Provide text content or complete location coordinates.',
+    );
   }
 }

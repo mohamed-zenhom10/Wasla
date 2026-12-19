@@ -31,6 +31,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
   Timer? _timer;
   String? _previousTripStatus;
   bool _isCancelling = false;
+  bool _isRefreshing = false;
 
   @override
   void initState() {
@@ -49,7 +50,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
   }
 
   String get _shipmentStatus => _shipment?.status ?? '';
-  String get _tripStatus => _tracking?.tripStatus ?? _shipment?.trip?.status ?? '';
+  String get _tripStatus =>
+      _tracking?.tripStatus ?? _shipment?.trip?.status ?? '';
 
   bool get _canCancel =>
       _tripStatus == 'assigned' ||
@@ -57,12 +59,15 @@ class _TrackingScreenState extends State<TrackingScreen> {
       _tripStatus == 'arrived_at_pickup';
 
   Future<void> _refresh({bool silent = false}) async {
-    if (widget.shipmentId == null || !mounted) return;
+    if (widget.shipmentId == null || !mounted || _isRefreshing) return;
+    _isRefreshing = true;
     if (!silent) setState(() => _isLoading = true);
     try {
       final tracking = await _service.getTracking(widget.shipmentId!);
-      final tripStatusChanged = _previousTripStatus != null &&
-          _previousTripStatus != tracking.tripStatus;
+      final previousTripStatus = _previousTripStatus;
+      final tripStatusChanged =
+          previousTripStatus != null &&
+          previousTripStatus != tracking.tripStatus;
       if (!mounted) return;
       setState(() {
         _tracking = tracking;
@@ -83,12 +88,13 @@ class _TrackingScreenState extends State<TrackingScreen> {
       }
       if (tripStatusChanged) {
         _showTripStatusNotification();
-        _handleDriverCancelled();
+        _handleDriverCancelled(previousTripStatus);
       }
     } on ShipmentApiException catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = error.message);
     } finally {
+      _isRefreshing = false;
       if (mounted && !silent) setState(() => _isLoading = false);
     }
   }
@@ -98,8 +104,10 @@ class _TrackingScreenState extends State<TrackingScreen> {
     final message = switch (status) {
       'searching_driver' => 'We are searching for a driver for your move.',
       'driver_assigned' => 'A driver has been assigned to your move.',
-      'in_progress' => 'Your driver has started the move. We will keep you updated.',
-      'delivered' => 'Your move has been delivered. We hope you received your goods safely.',
+      'in_progress' =>
+        'Your driver has started the move. We will keep you updated.',
+      'delivered' =>
+        'Your move has been delivered. We hope you received your goods safely.',
       'cancelled' => 'Your move has been cancelled.',
       _ => 'Your trip status has been updated.',
     };
@@ -109,19 +117,23 @@ class _TrackingScreenState extends State<TrackingScreen> {
     );
   }
 
-  void _handleDriverCancelled() {
+  void _handleDriverCancelled(String? previousTripStatus) {
     final tracking = _tracking;
     final shipment = _shipment;
     if (tracking?.tripId != null) return;
     if (shipment?.status != 'searching_driver') return;
-    if (_previousTripStatus == null || _previousTripStatus!.trim().isEmpty) {
+    if (previousTripStatus == null || previousTripStatus.trim().isEmpty) {
       return;
     }
     if (!mounted) return;
     _timer?.cancel();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('The driver cancelled. We are looking for another driver.')),
+      const SnackBar(
+        content: Text(
+          'The driver cancelled. We are looking for another driver.',
+        ),
+      ),
     );
     Navigator.of(context).pushReplacement(
       TAMaterialRoute<void>(
@@ -197,17 +209,15 @@ class _TrackingScreenState extends State<TrackingScreen> {
       if (error.code == 'CARGO_LOADED') {
         if (mounted) {
           setState(() => _errorMessage = error.message);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(error.message)),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
         }
         return;
       }
       if (mounted) {
         setState(() => _errorMessage = error.message);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
       }
     } finally {
       if (mounted) setState(() => _isCancelling = false);
@@ -217,14 +227,14 @@ class _TrackingScreenState extends State<TrackingScreen> {
   String _formatDateTime(DateTime? value) => formatPickupTime(value) ?? '—';
 
   Widget _card({required Widget child}) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.light,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: child,
-      );
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: AppColors.light,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: child,
+  );
 
   Widget _buildHeader() {
     return Padding(
@@ -254,14 +264,20 @@ class _TrackingScreenState extends State<TrackingScreen> {
     final isAssigned = tripStatus == 'assigned';
     final isDelivered = _shipmentStatus == 'delivered';
     final isCancelled = _shipmentStatus == 'cancelled';
-    final showMap = !isAssigned &&
+    final showMap =
+        !isAssigned &&
         !isDelivered &&
         !isCancelled &&
-        (tripStatus == 'heading_to_pickup' || tripStatus == 'heading_to_dropoff');
+        (tripStatus == 'heading_to_pickup' ||
+            tripStatus == 'heading_to_dropoff');
 
     if (showMap && shipment != null) {
       widgets.add(
-        CustomerTrackingMap(shipment: shipment, tracking: tracking, height: 260),
+        CustomerTrackingMap(
+          shipment: shipment,
+          tracking: tracking,
+          height: 260,
+        ),
       );
       widgets.add(const SizedBox(height: 12));
     }
@@ -272,7 +288,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
       widgets.add(const SizedBox(height: 12));
     }
 
-    final showDeliveryCode = tripStatus == 'heading_to_dropoff' ||
+    final showDeliveryCode =
+        tripStatus == 'heading_to_dropoff' ||
         tripStatus == 'arrived_at_dropoff' ||
         isDelivered;
     if (showDeliveryCode && shipment != null) {
@@ -291,10 +308,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
     if (_errorMessage != null) {
       widgets.add(const SizedBox(height: 12));
       widgets.add(
-        Text(
-          _errorMessage!,
-          style: const TextStyle(color: AppColors.accent),
-        ),
+        Text(_errorMessage!, style: const TextStyle(color: AppColors.accent)),
       );
     }
     return widgets;
@@ -312,10 +326,14 @@ class _TrackingScreenState extends State<TrackingScreen> {
       'heading_to_pickup' => 'The driver is heading to the pickup location.',
       'arrived_at_pickup' => 'The driver arrived at the pickup location.',
       'loaded' => 'The cargo has been loaded onto the delivery vehicle.',
-      'heading_to_dropoff' => 'The delivery vehicle is heading to the drop-off.',
+      'heading_to_dropoff' =>
+        'The delivery vehicle is heading to the drop-off.',
       'arrived_at_dropoff' => 'The delivery vehicle arrived at the drop-off.',
       'delivered' => 'Your shipment has been delivered.',
-      _ => status == 'cancelled' ? 'This shipment was cancelled.' : 'Searching for a driver.',
+      _ =>
+        status == 'cancelled'
+            ? 'This shipment was cancelled.'
+            : 'Searching for a driver.',
     };
     return _card(
       child: Column(
@@ -360,7 +378,10 @@ class _TrackingScreenState extends State<TrackingScreen> {
           if (phone != null && phone.trim().isNotEmpty)
             Text('Driver phone: $phone', style: AppTypography.bodyXs),
           if (trip?.vehicleTypeId != null) ...[
-            Text('Vehicle type: ${trip!.vehicleTypeId}', style: AppTypography.bodyXs),
+            Text(
+              'Vehicle type: ${trip!.vehicleTypeId}',
+              style: AppTypography.bodyXs,
+            ),
             Text(
               [
                 if (trip.make != null) trip.make,
@@ -399,7 +420,8 @@ class _TrackingScreenState extends State<TrackingScreen> {
             'Share or copy this delivery code with the recipient to complete the delivery.',
             style: AppTypography.bodySm,
           ),
-          if (tripStatus == 'heading_to_dropoff' || tripStatus == 'arrived_at_dropoff') ...[
+          if (tripStatus == 'heading_to_dropoff' ||
+              tripStatus == 'arrived_at_dropoff') ...[
             const SizedBox(height: 12),
             WaslaButton(
               text: 'Share delivery code',
@@ -468,17 +490,30 @@ class _TrackingScreenState extends State<TrackingScreen> {
             ),
           ),
           if (shipment?.pickup?.address != null)
-            Text('Pickup: ${shipment!.pickup!.address}', style: AppTypography.bodySm),
+            Text(
+              'Pickup: ${shipment!.pickup!.address}',
+              style: AppTypography.bodySm,
+            ),
           if (shipment?.dropoff?.address != null)
-            Text('Drop-off: ${shipment!.dropoff!.address}', style: AppTypography.bodySm),
+            Text(
+              'Drop-off: ${shipment!.dropoff!.address}',
+              style: AppTypography.bodySm,
+            ),
           if (shipment?.farePaidBy != null)
-            Text('Payment: ${shipment!.farePaidBy}', style: AppTypography.bodySm),
+            Text(
+              'Payment: ${shipment!.farePaidBy}',
+              style: AppTypography.bodySm,
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildPaymentCard(Shipment? shipment, String tripStatus, bool isDelivered) {
+  Widget _buildPaymentCard(
+    Shipment? shipment,
+    String tripStatus,
+    bool isDelivered,
+  ) {
     final paymentMethod = shipment?.paymentMethod;
     final farePaidBy = shipment?.farePaidBy;
     return _card(
