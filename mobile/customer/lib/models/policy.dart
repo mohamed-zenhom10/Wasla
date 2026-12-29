@@ -53,14 +53,22 @@ class PoliciesResponse {
   final List<Policy> policies;
   final bool requiresAcceptance;
 
-  factory PoliciesResponse.fromJson(Map<String, dynamic> json) =>
-      PoliciesResponse(
-        policies: (json['policies'] as List? ?? const [])
-            .whereType<Map>()
-            .map((item) => Policy.fromJson(Map<String, dynamic>.from(item)))
-            .toList(),
-        requiresAcceptance: json['requiresAcceptance'] == true,
-      );
+  factory PoliciesResponse.fromJson(Map<String, dynamic> json) {
+    final rawPolicies = json['policies'];
+    if (rawPolicies is! List) {
+      throw const FormatException('Policy response is missing policies.');
+    }
+    if (rawPolicies.any((item) => item is! Map)) {
+      throw const FormatException('Policy response contains invalid policies.');
+    }
+    return PoliciesResponse(
+      policies: rawPolicies
+          .whereType<Map>()
+          .map((item) => Policy.fromJson(Map<String, dynamic>.from(item)))
+          .toList(),
+      requiresAcceptance: json['requiresAcceptance'] == true,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'policies': policies.map((p) => p.toJson()).toList(),

@@ -62,7 +62,14 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({
       'wasla_auth_token': 'test-token',
+      'wasla_refresh_token': 'test-refresh',
+      'wasla_user_data': jsonEncode({
+        'id': 'user_1',
+        'roles': ['customer'],
+      }),
     });
+    AuthService.clearSessionExpiredRedirect();
+    AuthService.replaceHttpClientForTesting(http.Client());
     LanguageService.current = 'en';
   });
 
@@ -104,6 +111,13 @@ void main() {
 
       final nonexistent = response.getByType('nonexistent');
       expect(nonexistent, isNull);
+    });
+
+    test('rejects malformed PoliciesResponse json', () {
+      expect(
+        () => PoliciesResponse.fromJson({'requiresAcceptance': true}),
+        throwsA(isA<FormatException>()),
+      );
     });
   });
 
@@ -214,6 +228,87 @@ void main() {
 
       expect(acceptCalled, isTrue);
       expect(result['needsPolicyAcceptance'], isFalse);
+    });
+
+    test('policy verification allows no pending action', () async {
+      AuthService.replaceHttpClientForTesting(
+        http_testing.MockClient((request) async {
+          if (request.url.path.endsWith('/me')) {
+            return jsonResponse({
+              'user': {
+                'id': 'user_1',
+                'roles': ['customer'],
+                'needsPolicyAcceptance': false,
+              },
+            });
+          }
+          return jsonResponse({}, 404);
+        }),
+      );
+
+      final result =
+          await PoliciesService().verifyCurrentUserPolicies();
+
+      expect(result.needsAcceptance, isFalse);
+      expect(result.policies, isNull);
+    });
+
+    test('policy verification rejects malformed policy status', () async {
+      AuthService.replaceHttpClientForTesting(
+        http_testing.MockClient((request) async {
+          return jsonResponse({'id': 'user_1'});
+        }),
+      );
+
+      expect(
+        PoliciesService().verifyCurrentUserPolicies(),
+        throwsA(
+          isA<PoliciesApiException>().having(
+            (error) => error.code,
+            'code',
+            'MALFORMED_RESPONSE',
+          ),
+        ),
+      );
+    });
+
+    test('policy verification reports network failures', () async {
+      AuthService.replaceHttpClientForTesting(
+        http_testing.MockClient((request) async {
+          throw http.ClientException('offline');
+        }),
+      );
+
+      expect(
+        PoliciesService().verifyCurrentUserPolicies(),
+        throwsA(
+          isA<PoliciesApiException>().having(
+            (error) => error.code,
+            'code',
+            'NETWORK_ERROR',
+          ),
+        ),
+      );
+    });
+
+    test('policy verification identifies unauthorized sessions', () async {
+      AuthService.replaceHttpClientForTesting(
+        http_testing.MockClient((request) async {
+          return jsonResponse({
+            'error': {
+              'code': 'SESSION_ENDED',
+              'message': 'Session ended',
+            },
+          }, 401);
+        }),
+      );
+
+      try {
+        await PoliciesService().verifyCurrentUserPolicies();
+        fail('Expected policy verification to fail');
+      } on PoliciesApiException catch (error) {
+        expect(PoliciesService().isUnauthorized(error), isTrue);
+      }
     });
   });
 
@@ -398,7 +493,11 @@ void main() {
             if (request.url.path.endsWith('/auth/login')) {
               return jsonResponse({
                 'token': 'mock-token',
-                'user': {'id': 'user_1', 'name': 'Test User'},
+                'user': {
+                  'id': 'user_1',
+                  'name': 'Test User',
+                  'roles': ['customer'],
+                },
               });
             }
             if (request.url.path.endsWith('/me/device-token')) {
@@ -454,7 +553,11 @@ void main() {
             if (request.url.path.endsWith('/auth/login')) {
               return jsonResponse({
                 'token': 'mock-token',
-                'user': {'id': 'user_1', 'name': 'Test User'},
+                'user': {
+                  'id': 'user_1',
+                  'name': 'Test User',
+                  'roles': ['customer'],
+                },
               });
             }
             if (request.url.path.endsWith('/me/device-token')) {
@@ -534,7 +637,7 @@ void main() {
 
         // Wait for splash timer (2s)
         await tester.pump(const Duration(seconds: 2));
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 5));
 
         expect(find.byType(PoliciesListScreen), findsOneWidget);
       },

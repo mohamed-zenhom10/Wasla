@@ -7,12 +7,11 @@ import 'package:main/pages/auth/sign_up_screen.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/policies_service.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/utils/password_validation.dart';
 
 final RegExp _emailRegex = RegExp(
   r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$',
 );
-
-final RegExp _passwordRegex = RegExp(r'^(?=.*[A-Z])(?=.*[a-z])(?=.*\d).{8,}$');
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -55,64 +54,115 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    await _verifyPoliciesAfterLogin();
+  }
+
+  Future<void> _verifyPoliciesAfterLogin() async {
     if (!mounted) return;
-
-    // Check if user needs to accept policies
+    setState(() => _isSubmitting = true);
     try {
-      final meResponse = await PoliciesService().getMe();
-      final needsAcceptance =
-          meResponse['needsPolicyAcceptance'] as bool? ?? false;
-
+      final verification =
+          await PoliciesService().verifyCurrentUserPolicies();
       if (!mounted) return;
+      if (!verification.needsAcceptance) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Login successful.')),
+        );
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        );
+        return;
+      }
 
-      if (needsAcceptance) {
-        // Fetch policies and show acceptance screen
-        final policiesResponse = await PoliciesService().getPolicies();
-        final policies = policiesResponse.policies;
-
-        if (!mounted) return;
-
-        if (policies.isNotEmpty) {
-          await Navigator.of(context).pushReplacement(
-            MaterialPageRoute<void>(
-              builder: (_) => PoliciesListScreen(
-                policies: policies,
-                onAcceptAll: () async {
-                  try {
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PoliciesListScreen(
+            policies: verification.policies!.policies,
+            onAcceptAll: () async {
+              try {
+                final accepted =
                     await PoliciesService().acceptPolicies();
-                    if (!mounted) return;
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const HomeScreen(),
+                final user = accepted['user'] is Map
+                    ? Map<String, dynamic>.from(accepted['user'] as Map)
+                    : accepted;
+                if (user['needsPolicyAcceptance'] is! bool ||
+                    user['needsPolicyAcceptance'] == true) {
+                  throw const FormatException(
+                    'Policy acceptance returned an invalid response.',
+                  );
+                }
+                if (!mounted) return;
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HomeScreen(),
+                  ),
+                );
+              } catch (error) {
+                if (!mounted) return;
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PolicyVerificationErrorScreen(
+                      message:
+                          'Policy acceptance could not be verified. Please retry.',
+                      onRetry: _verifyPoliciesAfterLogin,
+                      onSignIn: () => Navigator.of(context).pushReplacement(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const LoginScreen(),
+                        ),
                       ),
-                    );
-                  } catch (e) {
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Failed to accept policies: $e')),
-                    );
-                  }
-                },
-                acceptButtonText: 'Accept All',
+                    ),
+                  ),
+                );
+              }
+            },
+            acceptButtonText: 'Accept All',
+          ),
+        ),
+      );
+    } on PoliciesApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      if (PoliciesService().isUnauthorized(error)) {
+        await AuthService.clearSession();
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+        );
+        return;
+      }
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PolicyVerificationErrorScreen(
+            message:
+                'We could not verify your policy status. Check your connection and try again.',
+            onRetry: _verifyPoliciesAfterLogin,
+            onSignIn: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
               ),
             ),
-          );
-          return;
-        }
-      }
-    } catch (e) {
+          ),
+        ),
+      );
+    } catch (_) {
       if (!mounted) return;
-      // If getMe fails, proceed to home screen (fail open)
+      setState(() => _isSubmitting = false);
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PolicyVerificationErrorScreen(
+            message:
+                'We could not verify your policy status. Please try again.',
+            onRetry: _verifyPoliciesAfterLogin,
+            onSignIn: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
+              ),
+            ),
+          ),
+        ),
+      );
     }
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(result.message)));
-
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
-    );
   }
 
   @override
@@ -620,21 +670,13 @@ class _ForgotPasswordNewPasswordScreenState
               ),
               validator: (value) {
                 final password = _passwordController.text.trim();
-                final confirm = (value ?? '').trim();
-                if (confirm.isEmpty) {
-                  return 'Confirm your password';
-                }
-                if (confirm != password) {
-                  return 'Passwords do not match';
-                }
-                return null;
+                return validatePasswordConfirmation(password, value);
               },
             ),
             const SizedBox(height: 18),
             const NoticePanel(
               icon: Icons.shield_outlined,
-              text:
-                  'Use at least 8 characters with upper, lower, and a number.',
+              text: 'Use at least 8 characters.',
             ),
           ],
         ),
@@ -655,12 +697,5 @@ String? _validateEmail(String? value) {
 }
 
 String? _validatePassword(String? value) {
-  final password = value ?? '';
-  if (password.isEmpty) {
-    return 'Enter your password';
-  }
-  if (!_passwordRegex.hasMatch(password)) {
-    return 'Use at least 8 characters, an uppercase letter, a lowercase letter, and a number';
-  }
-  return null;
+  return validatePassword(value);
 }

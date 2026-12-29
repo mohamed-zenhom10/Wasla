@@ -244,7 +244,7 @@ void main() {
           'fullName': 'Customer Example',
           'phone': '+201060975860',
           'email': 'customer@example.com',
-          'role': 'customer',
+          'roles': ['customer'],
           'language': 'en',
           'needsPoliciesAcceptance': false,
         }),

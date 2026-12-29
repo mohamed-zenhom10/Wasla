@@ -21,7 +21,11 @@ void main() {
             'accessToken': 'access-1',
             'refreshToken': 'refresh-1',
             'expiresIn': 900,
-            'user': {'id': '12', 'fullName': 'Customer'},
+            'user': {
+              'id': '12',
+              'fullName': 'Customer',
+              'roles': ['customer'],
+            },
           }),
           200,
         );
@@ -43,6 +47,82 @@ void main() {
     expect(await storage.read(key: 'wasla_token_expiry'), isNotNull);
   });
 
+  test('login succeeds for a customer with multiple roles', () async {
+    AuthService.replaceHttpClientForTesting(
+      MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'accessToken': 'multi-access',
+            'refreshToken': 'multi-refresh',
+            'expiresIn': 900,
+            'user': {
+              'id': '12',
+              'roles': ['driver', 'customer'],
+            },
+          }),
+          200,
+        );
+      }),
+    );
+
+    final result = await AuthService.login(
+      email: 'customer@example.com',
+      password: 'password',
+    );
+
+    expect(result.success, isTrue);
+  });
+
+  test('login rejects missing or malformed customer roles', () async {
+    for (final roles in <Object?>[
+      null,
+      '',
+      <Object>[],
+      <Object>['driver'],
+      <Object>[1, 'admin'],
+      'customer',
+    ]) {
+      AuthService.replaceHttpClientForTesting(
+        MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'accessToken': 'invalid-access',
+              'refreshToken': 'invalid-refresh',
+              'expiresIn': 900,
+              'user': {'id': '12', 'roles': roles},
+            }),
+            200,
+          );
+        }),
+      );
+
+      final result = await AuthService.login(
+        email: 'wrong-role@example.com',
+        password: 'password',
+      );
+
+      expect(result.success, isFalse);
+      expect(result.message, 'This account does not have customer access.');
+      const storage = FlutterSecureStorage();
+      expect(await storage.read(key: 'wasla_auth_token'), isNull);
+      expect(await storage.read(key: 'wasla_refresh_token'), isNull);
+    }
+  });
+
+  test('stored session without customer role is cleared', () async {
+    const storage = FlutterSecureStorage();
+    await storage.write(key: 'wasla_auth_token', value: 'invalid-access');
+    await storage.write(key: 'wasla_refresh_token', value: 'invalid-refresh');
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['driver']}),
+    );
+
+    expect(await AuthService.loadSession(), isNull);
+    expect(await storage.read(key: 'wasla_auth_token'), isNull);
+    expect(await storage.read(key: 'wasla_refresh_token'), isNull);
+  });
+
   test('registration persists access and refresh tokens', () async {
     AuthService.replaceHttpClientForTesting(
       MockClient((request) async {
@@ -52,7 +132,11 @@ void main() {
             'accessToken': 'access-register',
             'refreshToken': 'refresh-register',
             'expiresIn': 900,
-            'user': {'id': '13', 'fullName': 'New Customer'},
+            'user': {
+              'id': '13',
+              'fullName': 'New Customer',
+              'roles': ['customer'],
+            },
           }),
           200,
         );
@@ -85,7 +169,11 @@ void main() {
             'accessToken': 'verified-access',
             'refreshToken': 'verified-refresh',
             'expiresIn': 900,
-            'user': {'id': '12', 'fullName': 'Customer'},
+            'user': {
+              'id': '12',
+              'fullName': 'Customer',
+              'roles': ['customer'],
+            },
           }),
           200,
         );
@@ -130,6 +218,26 @@ void main() {
     const FlutterSecureStorage storage = FlutterSecureStorage();
     await storage.write(key: 'wasla_auth_token', value: 'expired-access');
     await storage.write(key: 'wasla_refresh_token', value: 'old-refresh');
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
     await storage.write(
       key: 'wasla_token_expiry',
       value: DateTime.now()
@@ -183,6 +291,10 @@ void main() {
     const FlutterSecureStorage storage = FlutterSecureStorage();
     await storage.write(key: 'wasla_auth_token', value: 'expired-access');
     await storage.write(key: 'wasla_refresh_token', value: 'old-refresh');
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
 
     var refreshCalls = 0;
     var protectedCalls = 0;
@@ -226,6 +338,10 @@ void main() {
     const FlutterSecureStorage storage = FlutterSecureStorage();
     await storage.write(key: 'wasla_auth_token', value: 'expired-access');
     await storage.write(key: 'wasla_refresh_token', value: 'old-refresh');
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
 
     AuthService.replaceHttpClientForTesting(
       MockClient((request) async {
@@ -265,6 +381,10 @@ void main() {
     const FlutterSecureStorage storage = FlutterSecureStorage();
     await storage.write(key: 'wasla_auth_token', value: 'expired-access');
     await storage.write(key: 'wasla_refresh_token', value: 'old-refresh');
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
 
     AuthService.replaceHttpClientForTesting(
       MockClient((request) async {
@@ -293,6 +413,10 @@ void main() {
     const FlutterSecureStorage storage = FlutterSecureStorage();
     await storage.write(key: 'wasla_auth_token', value: 'expired-access');
     await storage.write(key: 'wasla_refresh_token', value: 'old-refresh');
+    await storage.write(
+      key: 'wasla_user_data',
+      value: jsonEncode({'id': '12', 'roles': ['customer']}),
+    );
     await storage.write(
       key: 'wasla_token_expiry',
       value: DateTime.now()
@@ -353,6 +477,39 @@ void main() {
 
     await AuthService.logout();
 
+    expect(await storage.read(key: 'wasla_auth_token'), isNull);
+    expect(await storage.read(key: 'wasla_refresh_token'), isNull);
+  });
+
+  test('logout clears local data on a non-2xx server response', () async {
+    const FlutterSecureStorage storage = FlutterSecureStorage();
+    await storage.write(key: 'wasla_auth_token', value: 'access-1');
+    await storage.write(key: 'wasla_refresh_token', value: 'refresh-1');
+    AuthService.replaceHttpClientForTesting(
+      MockClient((request) async {
+        return http.Response(
+          jsonEncode({
+            'error': {'code': 'SERVER_ERROR', 'message': 'failed'},
+          }),
+          500,
+        );
+      }),
+    );
+
+    final result = await AuthService.logout();
+
+    expect(result.success, isFalse);
+    expect(await storage.read(key: 'wasla_auth_token'), isNull);
+    expect(await storage.read(key: 'wasla_refresh_token'), isNull);
+  });
+
+  test('logout with no refresh token clears local data', () async {
+    const FlutterSecureStorage storage = FlutterSecureStorage();
+    await storage.write(key: 'wasla_auth_token', value: 'expired-access');
+
+    final result = await AuthService.logout();
+
+    expect(result.success, isTrue);
     expect(await storage.read(key: 'wasla_auth_token'), isNull);
     expect(await storage.read(key: 'wasla_refresh_token'), isNull);
   });

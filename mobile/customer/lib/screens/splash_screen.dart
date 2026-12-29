@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:main/pages/auth/policy_screen.dart';
+import 'package:main/pages/auth/login_screen.dart';
 import 'package:main/screens/home_screen.dart';
 import 'package:main/screens/onboarding_screen.dart';
 import 'package:main/screens/welcome_screen.dart';
@@ -51,58 +52,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     if (isAuthenticated) {
-      // Check if user needs to accept policies
-      try {
-        final meResponse = await PoliciesService().getMe();
-        final needsAcceptance =
-            meResponse['needsPolicyAcceptance'] as bool? ?? false;
-
-        if (!mounted) return;
-
-        if (needsAcceptance) {
-          final policiesResponse = await PoliciesService().getPolicies();
-          final policies = policiesResponse.policies;
-
-          if (!mounted) return;
-
-          if (policies.isNotEmpty) {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
-                builder: (_) => PoliciesListScreen(
-                  policies: policies,
-                  onAcceptAll: () async {
-                    try {
-                      await PoliciesService().acceptPolicies();
-                      if (!mounted) return;
-                      Navigator.of(context).pushReplacement(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const HomeScreen(),
-                        ),
-                      );
-                    } catch (e) {
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Failed to accept policies: $e'),
-                        ),
-                      );
-                    }
-                  },
-                  acceptButtonText: 'Accept All',
-                ),
-              ),
-            );
-            return;
-          }
-        }
-      } catch (_) {
-        // Fall back to home screen if getMe or getPolicies fails
-      }
-
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
-      );
+      await _verifyPoliciesAndNavigate();
       return;
     }
 
@@ -116,6 +66,109 @@ class _SplashScreenState extends State<SplashScreen>
             : const OnboardingScreen(),
       ),
     );
+  }
+
+  Future<void> _verifyPoliciesAndNavigate() async {
+    if (!mounted) return;
+    try {
+      final verification =
+          await PoliciesService().verifyCurrentUserPolicies();
+      if (!mounted) return;
+      if (!verification.needsAcceptance) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        );
+        return;
+      }
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PoliciesListScreen(
+            policies: verification.policies!.policies,
+            onAcceptAll: () async {
+              try {
+                final accepted =
+                    await PoliciesService().acceptPolicies();
+                final user = accepted['user'] is Map
+                    ? Map<String, dynamic>.from(accepted['user'] as Map)
+                    : accepted;
+                if (user['needsPolicyAcceptance'] is! bool ||
+                    user['needsPolicyAcceptance'] == true) {
+                  throw const FormatException(
+                    'Policy acceptance returned an invalid response.',
+                  );
+                }
+                if (!mounted) return;
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HomeScreen(),
+                  ),
+                );
+              } catch (_) {
+                if (!mounted) return;
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PolicyVerificationErrorScreen(
+                      message:
+                          'Policy acceptance could not be verified. Please retry.',
+                      onRetry: _verifyPoliciesAndNavigate,
+                      onSignIn: () => Navigator.of(context).pushReplacement(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const LoginScreen(),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+            },
+            acceptButtonText: 'Accept All',
+          ),
+        ),
+      );
+    } on PoliciesApiException catch (error) {
+      if (!mounted) return;
+      if (PoliciesService().isUnauthorized(error)) {
+        await AuthService.clearSession();
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => const LoginScreen(),
+          ),
+        );
+        return;
+      }
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PolicyVerificationErrorScreen(
+            message:
+                'We could not verify your policy status. Check your connection and try again.',
+            onRetry: _verifyPoliciesAndNavigate,
+            onSignIn: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => PolicyVerificationErrorScreen(
+            message:
+                'We could not verify your policy status. Please try again.',
+            onRetry: _verifyPoliciesAndNavigate,
+            onSignIn: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   @override

@@ -376,3 +376,74 @@ class EmptyPoliciesScreen extends StatelessWidget {
     );
   }
 }
+
+class PolicyVerificationErrorScreen extends StatelessWidget {
+  const PolicyVerificationErrorScreen({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.onSignIn,
+  });
+
+  final String message;
+  final VoidCallback? onRetry;
+  final VoidCallback? onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.white,
+      appBar: AppBar(
+        backgroundColor: AppColors.white,
+        foregroundColor: AppColors.darkGreen,
+        elevation: 0,
+        title: const Text('Policy verification'),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.shield_outlined,
+                  size: 72,
+                  color: AppColors.accent,
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodyMd,
+                ),
+                if (onRetry != null) ...[
+                  const SizedBox(height: 24),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: ElevatedButton(
+                      onPressed: onRetry,
+                      child: const Text('Retry'),
+                    ),
+                  ),
+                ],
+                if (onSignIn != null) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: OutlinedButton(
+                      onPressed: onSignIn,
+                      child: const Text('Sign in'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

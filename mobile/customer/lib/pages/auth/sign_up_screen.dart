@@ -7,11 +7,8 @@ import 'package:main/pages/auth/policy_viewer_screen.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/international_phone_number.dart';
 import 'package:main/theme/app_theme.dart';
+import 'package:main/utils/password_validation.dart';
 import 'package:phone_numbers_parser/phone_numbers_parser.dart';
-
-final RegExp _signUpPasswordRegex = RegExp(
-  r'^(?=.*[A-Z])(?=.*[a-z])(?=.*\d).{8,}$',
-);
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -274,14 +271,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
               obscureText: _obscureConfirmPassword,
               textInputAction: TextInputAction.done,
               validator: (value) {
-                final confirm = (value ?? '').trim();
-                if (confirm.isEmpty) {
-                  return 'Confirm your password';
-                }
-                if (confirm != _passwordController.text) {
-                  return 'Passwords do not match';
-                }
-                return null;
+                return validatePasswordConfirmation(
+                  _passwordController.text,
+                  value,
+                );
               },
               suffix: _visibilityToggle(
                 obscured: _obscureConfirmPassword,
@@ -354,12 +347,5 @@ class _SignUpScreenState extends State<SignUpScreen> {
 }
 
 String? _signUpPasswordValidator(String? value) {
-  final password = value ?? '';
-  if (password.isEmpty) {
-    return 'Enter your password';
-  }
-  if (!_signUpPasswordRegex.hasMatch(password)) {
-    return 'Use at least 8 characters, an uppercase letter, a lowercase letter, and a number';
-  }
-  return null;
+  return validatePassword(value);
 }

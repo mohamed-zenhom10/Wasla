@@ -121,6 +121,7 @@ class _ProfilePageState extends State<ProfilePage> {
     setState(() => _isLoggingOut = true);
 
     String? logoutNotice;
+    var localCleanupCompleted = false;
     try {
       final result = await AuthService.logout();
       if (!result.success) {
@@ -130,9 +131,29 @@ class _ProfilePageState extends State<ProfilePage> {
     } catch (error) {
       logoutNotice =
           'You are signed out on this device, but local session cleanup failed: $error';
+    } finally {
+      try {
+        await AuthService.clearSession();
+        AuthService.clearSessionExpiredRedirect();
+        localCleanupCompleted = true;
+      } catch (error) {
+        logoutNotice =
+            'We could not complete local sign-out: $error';
+      }
     }
 
     if (!mounted) return;
+    if (!localCleanupCompleted) {
+      setState(() => _isLoggingOut = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            logoutNotice ?? 'Local sign-out could not be completed.',
+          ),
+        ),
+      );
+      return;
+    }
     await Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
       (route) => false,

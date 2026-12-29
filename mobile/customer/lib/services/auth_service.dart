@@ -100,6 +100,13 @@ class AuthenticatedApiException implements Exception {
   String toString() => message;
 }
 
+class InvalidCustomerRoleException implements Exception {
+  const InvalidCustomerRoleException();
+
+  @override
+  String toString() => 'This account does not have customer access.';
+}
+
 class AuthService {
   static const String apiBaseUrl = String.fromEnvironment(
     'WASLA_API_URL',
@@ -257,7 +264,8 @@ class AuthService {
       endpoint: '/auth/login',
       payload: {'email': email.trim(), 'password': password},
       successMessage: 'Login successful.',
-      onSuccess: (payload) => _sessionFromPayload(payload),
+      onSuccess: (payload) =>
+          _sessionFromPayload(payload, requireCustomerRole: true),
     );
   }
 
@@ -278,7 +286,8 @@ class AuthService {
         'acceptPolicies': true,
       },
       successMessage: 'Account created successfully.',
-      onSuccess: (payload) => _sessionFromPayload(payload),
+      onSuccess: (payload) =>
+          _sessionFromPayload(payload, requireCustomerRole: true),
     );
   }
 
@@ -290,7 +299,8 @@ class AuthService {
       endpoint: '/auth/verify-email',
       payload: {'email': email.trim(), 'code': code.trim()},
       successMessage: 'Email verified successfully.',
-      onSuccess: (payload) => _sessionFromPayload(payload),
+      onSuccess: (payload) =>
+          _sessionFromPayload(payload, requireCustomerRole: true),
     );
   }
 
@@ -359,9 +369,12 @@ class AuthService {
   }
 
   static Future<AuthResult> logout() async {
-    final session = await loadSession();
-    final refreshToken = session?.refreshToken;
-
+    final refreshToken = await _secureStorage.read(
+      key: 'wasla_refresh_token',
+    );
+    AuthResult result = AuthResult.success(
+      message: 'Logged out successfully.',
+    );
     try {
       if (refreshToken != null && refreshToken.trim().isNotEmpty) {
         final response = await _httpClient
@@ -373,24 +386,27 @@ class AuthService {
             .timeout(const Duration(seconds: 20));
         if (response.statusCode < 200 || response.statusCode >= 300) {
           final decoded = _decodeBody(response.body);
-          final code = _errorCode(decoded) ?? 'REQUEST_FAILED';
-          if (code == 'SESSION_ENDED') {
-            await clearSession();
-          }
-          return AuthResult.failure(
+          result = AuthResult.failure(
             message: _messageFromPayload(decoded, fallback: 'Logout failed.'),
           );
         }
       }
-    } on http.ClientException {
-      // Local cleanup still happens below.
+    } on http.ClientException catch (error) {
+      result = AuthResult.failure(
+        message:
+            'Server sign-out failed: ${error.message}. You are signed out on this device.',
+      );
     } catch (_) {
-      // Local cleanup still happens below.
+      result = const AuthResult(
+        success: false,
+        message:
+            'Server sign-out failed. You are signed out on this device.',
+      );
+    } finally {
+      await clearSession();
+      clearSessionExpiredRedirect();
     }
-
-    await clearSession();
-    clearSessionExpiredRedirect();
-    return AuthResult.success(message: 'Logged out successfully.');
+    return result;
   }
 
   static Future<AuthResult> _request({
@@ -435,6 +451,12 @@ class AuthService {
         message:
             'Network error: ${error.message}. Please check your internet connection.',
       );
+    } on InvalidCustomerRoleException catch (_) {
+      await clearSession();
+      return const AuthResult(
+        success: false,
+        message: 'This account does not have customer access.',
+      );
     } on FormatException catch (error) {
       return AuthResult.failure(message: error.message);
     } catch (error) {
@@ -472,6 +494,16 @@ class AuthService {
     ]);
   }
 
+  static bool userHasCustomerRole(Map<String, dynamic>? user) {
+    final roles = user?['roles'];
+    if (roles is! List) return false;
+    return roles.any(
+      (role) =>
+          role is String &&
+          role.trim().toLowerCase() == 'customer',
+    );
+  }
+
   static Future<AuthSession?> loadSession() async {
     final token = await _secureStorage.read(key: 'wasla_auth_token');
     final refreshToken = await _secureStorage.read(key: 'wasla_refresh_token');
@@ -489,47 +521,31 @@ class AuthService {
       }
     }
 
-    if (userData == null || userData.trim().isEmpty) {
-      return AuthSession(
-        token: token,
-        refreshToken: refreshToken,
-        expiresAt: expiresAt,
-        user: const <String, dynamic>{},
-      );
+    Map<String, dynamic> user = const <String, dynamic>{};
+    if (userData != null && userData.trim().isNotEmpty) {
+      try {
+        final decodedUser = jsonDecode(userData);
+        if (decodedUser is Map<String, dynamic>) {
+          user = decodedUser;
+        } else if (decodedUser is Map) {
+          user = Map<String, dynamic>.from(decodedUser);
+        }
+      } on FormatException {
+        user = const <String, dynamic>{};
+      }
     }
 
-    try {
-      final decodedUser = jsonDecode(userData);
-      if (decodedUser is Map<String, dynamic>) {
-        return AuthSession(
-          token: token,
-          refreshToken: refreshToken,
-          expiresAt: expiresAt,
-          user: decodedUser,
-        );
-      }
-      if (decodedUser is Map) {
-        return AuthSession(
-          token: token,
-          refreshToken: refreshToken,
-          expiresAt: expiresAt,
-          user: Map<String, dynamic>.from(decodedUser),
-        );
-      }
-      return AuthSession(
-        token: token,
-        refreshToken: refreshToken,
-        expiresAt: expiresAt,
-        user: const <String, dynamic>{},
-      );
-    } on FormatException {
-      return AuthSession(
-        token: token,
-        refreshToken: refreshToken,
-        expiresAt: expiresAt,
-        user: const <String, dynamic>{},
-      );
+    if (!userHasCustomerRole(user)) {
+      await clearSession();
+      return null;
     }
+
+    return AuthSession(
+      token: token,
+      refreshToken: refreshToken,
+      expiresAt: expiresAt,
+      user: user,
+    );
   }
 
   static Future<bool> isAuthenticated() async {
@@ -611,6 +627,7 @@ class AuthService {
       final refreshedSession = _sessionFromPayload(
         decoded,
         fallbackUser: session?.user,
+        requireCustomerRole: true,
       );
       if (refreshedSession == null) {
         throw const AuthenticatedApiException(
@@ -624,6 +641,13 @@ class AuthService {
       throw const AuthenticatedApiException(
         code: 'NETWORK_ERROR',
         message: 'Network error. Please check your internet connection.',
+      );
+    } on InvalidCustomerRoleException {
+      await clearSession();
+      markSessionExpired();
+      throw const AuthenticatedApiException(
+        code: 'ROLE_REQUIRED',
+        message: 'This account does not have customer access.',
       );
     } on FormatException catch (error) {
       throw AuthenticatedApiException(
@@ -721,6 +745,7 @@ class AuthService {
   static AuthSession? _sessionFromPayload(
     Map<String, dynamic> payload, {
     Map<String, dynamic>? fallbackUser,
+    bool requireCustomerRole = false,
   }) {
     final dataNode = payload['data'];
     final userNode = payload['user'] ?? dataNode?['user'];
@@ -746,6 +771,10 @@ class AuthService {
 
     if (token == null || token.toString().trim().isEmpty) {
       return null;
+    }
+
+    if (requireCustomerRole && !userHasCustomerRole(user)) {
+      throw const InvalidCustomerRoleException();
     }
 
     DateTime? expiresAt;
