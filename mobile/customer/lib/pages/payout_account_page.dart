@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:main/components/app_page_header.dart';
-import 'package:main/components/second_button.dart';
 import 'package:main/components/main_button.dart';
 import 'package:main/models/wallet.dart';
 import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
+
+String _normalizePayoutAccountNumber(String value) =>
+    value.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+
+bool _validPayoutAccountNumber(String value) =>
+    RegExp(r'^\+?[A-Z0-9]{6,34}$').hasMatch(value);
 
 class PayoutAccountPage extends StatefulWidget {
   const PayoutAccountPage({super.key});
@@ -15,18 +20,15 @@ class PayoutAccountPage extends StatefulWidget {
 
 class _PayoutAccountPageState extends State<PayoutAccountPage> {
   final _service = WalletService();
+  final _formKey = GlobalKey<FormState>();
   final _holderNameController = TextEditingController();
   final _bankNameController = TextEditingController();
   final _accountNumberController = TextEditingController();
-  final TextEditingController _methodController = TextEditingController(
-    text: 'bank_account',
-  );
-
+  String _method = 'bank_account';
   WalletPayoutAccount? _account;
   bool _isLoading = true;
   bool _isSaving = false;
   String? _error;
-  bool _isFormOpen = false;
 
   @override
   void initState() {
@@ -39,176 +41,455 @@ class _PayoutAccountPageState extends State<PayoutAccountPage> {
     _holderNameController.dispose();
     _bankNameController.dispose();
     _accountNumberController.dispose();
-    _methodController.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+    if (!_isLoading) setState(() => _isLoading = true);
+    setState(() => _error = null);
     try {
       final account = await _service.getPayoutAccount();
       if (!mounted) return;
-      setState(() => _account = account);
+      setState(() {
+        _account = account;
+        if (account != null) {
+          _method =
+              account.method == 'wallet' ? 'wallet' : 'bank_account';
+          _holderNameController.text = account.holderName;
+          _bankNameController.text = account.bankName;
+          _accountNumberController.clear();
+        }
+      });
     } catch (error) {
-      if (mounted) setState(() => _error = WalletService.readableError(error));
+      if (mounted) {
+        setState(() => _error = WalletService.readableError(error));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _submit() async {
-    final method = _methodController.text.trim();
-    final holderName = _holderNameController.text.trim();
-    final bankName = _bankNameController.text.trim();
-    final accountNumber = _accountNumberController.text.trim();
-    if (holderName.isEmpty) {
-      setState(() => _error = 'Holder name is required.');
-      return;
-    }
-    if (method == 'bank_account' && bankName.isEmpty) {
-      setState(() => _error = 'Bank name is required for bank accounts.');
-      return;
-    }
-    if (method == 'bank_account' && accountNumber.isEmpty) {
-      setState(() => _error = 'Account number is required.');
-      return;
-    }
-    if (method == 'wallet' && accountNumber.isEmpty) {
-      setState(() => _error = 'Wallet account number is required.');
-      return;
-    }
+    if (_isSaving) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     setState(() {
       _isSaving = true;
       _error = null;
     });
     try {
       final account = await _service.savePayoutAccount(
-        method: method,
-        holderName: holderName,
-        bankName: bankName,
-        accountNumber: accountNumber,
+        method: _method,
+        holderName: _holderNameController.text.trim(),
+        bankName: _bankNameController.text.trim(),
+        accountNumber: _normalizePayoutAccountNumber(
+          _accountNumberController.text,
+        ),
       );
       if (!mounted) return;
       setState(() {
         _account = account;
-        _isFormOpen = false;
-        _error = null;
+        _accountNumberController.clear();
       });
+      await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Payout account saved.')),
+        const SnackBar(
+          content: Text(
+            'Payout account saved. It will be reviewed by an admin.',
+          ),
+        ),
       );
     } catch (error) {
-      if (mounted) setState(() => _error = WalletService.readableError(error));
+      final message = WalletService.readableError(error);
+      if (mounted) setState(() => _error = message);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(WalletService.readableError(error))),
+        SnackBar(content: Text(message)),
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
+  String _statusLabel(String? status) {
+    switch (status?.trim().toLowerCase()) {
+      case 'approved':
+        return 'Approved';
+      case 'pending':
+        return 'Pending admin approval';
+      case 'rejected':
+        return 'Rejected';
+      default:
+        return _account == null ? 'Not submitted' : 'Status unavailable';
+    }
+  }
+
+  Color _statusColor(String? status) {
+    switch (status?.trim().toLowerCase()) {
+      case 'approved':
+        return AppColors.darkGreen;
+      case 'pending':
+        return const Color(0xFFB7791F);
+      case 'rejected':
+        return AppColors.accent;
+      default:
+        return AppColors.gray;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final statusLabel = _statusLabel(_account?.status);
+    final statusColor = _statusColor(_account?.status);
+
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: AppBar(
         backgroundColor: AppColors.white,
         foregroundColor: AppColors.darkGreen,
         elevation: 0,
-        leading: BackButton(),
+        leading: const BackButton(),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          children: [
-            const AppPageHeader(title: 'Payout account'),
-            const SizedBox(height: 18),
-            if (_isLoading)
-              const Center(child: CircularProgressIndicator())
-            else ...[
-              if (_error != null) ...[
-                Text(_error!, style: const TextStyle(color: AppColors.accent)),
-                const SizedBox(height: 12),
-              ],
-              if (_account == null) ...[
-                const Text('No payout account is saved yet.'),
-                const SizedBox(height: 12),
-              ] else ...[
-                Text(
-                  'Method: ${_account!.method}',
-                  style: AppTypography.bodyMd,
-                ),
-                Text(
-                  'Holder: ${_account!.holderName}',
-                  style: AppTypography.bodyMd,
-                ),
-                Text(
-                  'Bank: ${_account!.bankName}',
-                  style: AppTypography.bodyMd,
-                ),
-                Text(
-                  'Account: ${_account!.accountLast4}',
-                  style: AppTypography.bodyMd,
-                ),
-                if (_account!.status != null &&
-                    _account!.status!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Status: ${_account!.status}',
-                    style: AppTypography.bodySm,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                constraints.maxWidth > 600 ? 48 : 24,
+                16,
+                constraints.maxWidth > 600 ? 48 : 24,
+                24,
+              ),
+              children: [
+                const AppPageHeader(title: 'Payout account'),
+                const SizedBox(height: 18),
+                if (_isLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else ...[
+                  if (_error != null) ...[
+                    _ErrorBanner(message: _error!),
+                    const SizedBox(height: 12),
+                  ],
+                  _StatusCard(
+                    statusLabel: statusLabel,
+                    statusColor: statusColor,
+                    account: _account,
+                  ),
+                  const SizedBox(height: 16),
+                  _ApprovalNotice(),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      border: Border.all(color: AppColors.borderLight),
+                      boxShadow: const [AppShadows.card],
+                    ),
+                    child: Form(
+                      key: _formKey,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _account == null
+                                ? 'Add payout account'
+                                : 'Update payout account',
+                            style: AppTypography.headingSm,
+                          ),
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<String>(
+                            initialValue: _method,
+                            isExpanded: true,
+                            isDense: true,
+                            menuMaxHeight: 240,
+                            decoration: _decoration(
+                              label: 'Payout method',
+                              hint: 'Choose how you receive payouts',
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'bank_account',
+                                child: Text(
+                                  'Bank account',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              DropdownMenuItem(
+                                value: 'wallet',
+                                child: Text(
+                                  'Mobile wallet',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                            onChanged: _isSaving
+                                ? null
+                                : (value) {
+                                    if (value == null) return;
+                                    setState(() {
+                                      _method = value;
+                                      if (value == 'wallet') {
+                                        _bankNameController.clear();
+                                      }
+                                    });
+                                  },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _holderNameController,
+                            enabled: !_isSaving,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            decoration: _decoration(
+                              label: 'Account holder name',
+                              hint: 'Full name shown on the account',
+                            ),
+                            validator: (value) {
+                              final holderName = (value ?? '').trim();
+                              if (holderName.isEmpty) {
+                                return 'Enter the account holder name.';
+                              }
+                              if (holderName.length > 100) {
+                                return 'Holder name must be 100 characters or fewer.';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _bankNameController,
+                            enabled: !_isSaving,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            decoration: _decoration(
+                              label: _method == 'bank_account'
+                                  ? 'Bank name'
+                                  : 'Wallet provider (optional)',
+                              hint: _method == 'bank_account'
+                                  ? 'For example: National Bank'
+                                  : 'For example: Vodafone Cash',
+                            ),
+                            validator: (value) {
+                              final bankName = (value ?? '').trim();
+                              if (_method == 'bank_account' &&
+                                  bankName.isEmpty) {
+                                return 'Enter the bank name.';
+                              }
+                              if (bankName.length > 100) {
+                                return 'Bank or provider name must be 100 characters or fewer.';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _accountNumberController,
+                            enabled: !_isSaving,
+                            keyboardType: TextInputType.text,
+                            textInputAction: TextInputAction.done,
+                            decoration: _decoration(
+                              label: _method == 'bank_account'
+                                  ? 'Bank account number'
+                                  : 'Wallet account number',
+                              hint: _method == 'bank_account'
+                                  ? 'Enter the full account or IBAN'
+                                  : 'Enter the full wallet account number',
+                            ),
+                            validator: (value) {
+                              final normalized =
+                                  _normalizePayoutAccountNumber(value ?? '');
+                              if (normalized.isEmpty) {
+                                return _method == 'bank_account'
+                                    ? 'Enter the bank account number.'
+                                    : 'Enter the wallet account number.';
+                              }
+                              if (!_validPayoutAccountNumber(normalized)) {
+                                return 'Account number must be 6 to 34 letters or numbers.';
+                              }
+                              return null;
+                            },
+                            onFieldSubmitted: (_) => _submit(),
+                          ),
+                          const SizedBox(height: 20),
+                          MainButton(
+                            text: _isSaving
+                                ? 'Saving...'
+                                : 'Save payout account',
+                            isLoading: _isSaving,
+                            onPressed: _isSaving ? null : _submit,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ],
-              const SizedBox(height: 16),
-              if (_isFormOpen) ...[
-                TextField(
-                  controller: _methodController,
-                  decoration: const InputDecoration(labelText: 'Method'),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  InputDecoration _decoration({
+    required String label,
+    required String hint,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      filled: true,
+      fillColor: AppColors.light,
+      labelStyle: AppTypography.labelMd,
+      hintStyle: AppTypography.bodySm.copyWith(color: AppColors.gray),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 16,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.borderLight),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide(color: AppColors.borderLight),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: const BorderSide(color: AppColors.darkGreen, width: 1.5),
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.statusLabel,
+    required this.statusColor,
+    required this.account,
+  });
+
+  final String statusLabel;
+  final Color statusColor;
+  final WalletPayoutAccount? account;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.light,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: statusColor,
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _holderNameController,
-                  decoration: const InputDecoration(labelText: 'Holder name'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _bankNameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Bank / wallet provider',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _accountNumberController,
-                  decoration: const InputDecoration(
-                    labelText: 'Account number',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                MainButton(
-                  text: _isSaving ? 'Saving...' : 'Save payout account',
-                  onPressed: _isSaving ? null : _submit,
-                  isLoading: _isSaving,
-                ),
-              ],
-              SizedBox(height: 12),
-              WaslaButtonTwo(
-                text: 'Add payout account',
-                onPressed: () => setState(() => _isFormOpen = true),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(width: 8),
+              Text(statusLabel, style: AppTypography.bodyMd),
+            ],
+          ),
+          if (account != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              account!.method == 'wallet'
+                  ? 'Mobile wallet'
+                  : 'Bank account',
+              style: AppTypography.labelMd,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${account!.holderName} · Account ending ${account!.accountLast4}',
+              style: AppTypography.bodySm,
+            ),
+            if (account!.bankName.trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(account!.bankName, style: AppTypography.bodySm),
+            ],
+            if (account!.status?.toLowerCase() == 'rejected' &&
+                account!.rejectionReason != null &&
+                account!.rejectionReason!.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
               Text(
-                'A new or replaced payout account must be reviewed and approved by the admin before withdrawals are allowed.',
-                style: AppTypography.bodySm,
+                'Reason: ${account!.rejectionReason}',
+                style: AppTypography.bodySm.copyWith(color: AppColors.accent),
               ),
             ],
           ],
-        ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ApprovalNotice extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.success,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.admin_panel_settings_outlined,
+            color: AppColors.darkGreen,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'A new or replaced payout account requires admin approval before withdrawals are allowed.',
+              style: AppTypography.bodySm,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF2EF),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.accent),
+      ),
+      child: Text(
+        message,
+        style: AppTypography.bodySm.copyWith(color: AppColors.accent),
       ),
     );
   }

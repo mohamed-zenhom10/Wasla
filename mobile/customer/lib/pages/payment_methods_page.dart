@@ -4,7 +4,6 @@ import 'package:main/components/main_button.dart';
 import 'package:main/models/wallet.dart';
 import 'package:main/services/wallet_service.dart';
 import 'package:main/theme/app_theme.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class PaymentMethodsPage extends StatefulWidget {
   const PaymentMethodsPage({super.key});
@@ -20,7 +19,6 @@ class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
   String? _selectedMethod;
   Wallet? _wallet;
   bool _isSaving = false;
-  static const String _prefKey = 'default_payment_method';
 
   @override
   void initState() {
@@ -34,26 +32,12 @@ class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
       _error = null;
     });
     try {
-      // Load saved preference first for immediate UI
-      final prefs = await SharedPreferences.getInstance();
-      final savedMethod = prefs.getString(_prefKey);
-      if (savedMethod != null && savedMethod.isNotEmpty) {
-        setState(() => _selectedMethod = savedMethod);
-      }
-
-      // Then load from server (authoritative)
       final wallet = await _service.getWallet();
       if (!mounted) return;
       setState(() {
         _wallet = wallet;
-        // Server value takes precedence, but fallback to saved preference
-        _selectedMethod = wallet.defaultPaymentMethod ?? savedMethod;
+        _selectedMethod = wallet.defaultPaymentMethod;
       });
-
-      // Save the authoritative value to preferences
-      if (wallet.defaultPaymentMethod != null) {
-        await prefs.setString(_prefKey, wallet.defaultPaymentMethod!);
-      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = WalletService.readableError(error));
@@ -70,14 +54,6 @@ class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
     try {
       final wallet = await _service.setPaymentMethod(_selectedMethod);
       if (!mounted) return;
-
-      // Persist to SharedPreferences for immediate availability across app restarts
-      final prefs = await SharedPreferences.getInstance();
-      if (_selectedMethod != null && _selectedMethod!.isNotEmpty) {
-        await prefs.setString(_prefKey, _selectedMethod!);
-      } else {
-        await prefs.remove(_prefKey);
-      }
 
       setState(() {
         _wallet = wallet;
@@ -101,9 +77,9 @@ class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.white,
-      child: SafeArea(
+    return Scaffold(
+      backgroundColor: AppColors.white,
+      body: SafeArea(
         child: ListView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -131,7 +107,7 @@ class _PaymentMethodsPageState extends State<PaymentMethodsPage> {
               _PaymentMethodCard(
                 title: 'Cash',
                 subtitle: 'Pay the driver directly',
-                selected: _selectedMethod == 'cash' || _selectedMethod == null,
+                selected: _selectedMethod == 'cash',
                 enabled: !_isSaving,
                 onTap: () => setState(() => _selectedMethod = 'cash'),
               ),

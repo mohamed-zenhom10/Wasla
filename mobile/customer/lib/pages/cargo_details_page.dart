@@ -103,6 +103,14 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
 
   Future<void> _continue() async {
     if (!_formKey.currentState!.validate()) return;
+    if (widget.draft.paymentMethod != 'cash' &&
+        widget.draft.paymentMethod != 'wallet') {
+      setState(() {
+        widget.draft.fieldErrors['paymentMethod'] =
+            'Select a payment method before continuing.';
+      });
+      return;
+    }
     if (widget.draft.aiProducts.isNotEmpty) {
       final description = _descriptionController.text.trim();
       final baselineDescription = description
@@ -394,23 +402,28 @@ class _CargoDetailsPageState extends State<CargoDetailsPage> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              initialValue: widget.draft.paymentMethod ?? 'none',
+              initialValue: widget.draft.paymentMethod,
               decoration: const InputDecoration(labelText: 'Payment method'),
               style: AppTypography.bodyMd,
               items: const [
                 DropdownMenuItem(value: 'cash', child: Text('Cash')),
                 DropdownMenuItem(value: 'wallet', child: Text('Wallet')),
-                DropdownMenuItem(value: 'none', child: Text('No default')),
               ],
               onChanged: (value) => setState(() {
-                widget.draft.paymentMethod = value == 'none'
-                    ? null
-                    : (value ?? 'cash');
+                widget.draft.paymentMethod = value;
+                widget.draft.fieldErrors.remove('paymentMethod');
                 if (value == 'wallet') {
                   widget.draft.farePaidBy = 'sender';
                 }
               }),
             ),
+            if (widget.draft.fieldErrors['paymentMethod'] != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                widget.draft.fieldErrors['paymentMethod']!,
+                style: const TextStyle(color: AppColors.accent),
+              ),
+            ],
             if (widget.draft.paymentMethod != 'wallet') ...[
               DropdownButtonFormField<String>(
                 initialValue: widget.draft.farePaidBy,

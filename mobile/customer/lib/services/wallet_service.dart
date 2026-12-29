@@ -57,7 +57,8 @@ return 'A cancellation fee applies.';
 
   Future<bool> hasUsableBalance() async {
     final wallet = await getWallet();
-    return !wallet.isNegative;
+    final available = wallet.availableAmount;
+    return available != null && available >= 0;
   }
 
   Future<Wallet> setPaymentMethod(String? method) async {
@@ -169,15 +170,20 @@ return 'A cancellation fee applies.';
     required String bankName,
     required String accountNumber,
   }) async {
+    final normalizedAccountNumber =
+        accountNumber.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+    final body = <String, dynamic>{
+      'method': method,
+      'holderName': holderName,
+      'accountNumber': normalizedAccountNumber,
+    };
+    if (bankName.trim().isNotEmpty) {
+      body['bankName'] = bankName.trim();
+    }
     final response = await AuthService.apiRequest(
       method: 'PUT',
       endpoint: '/me/payout-account',
-      body: {
-        'method': method,
-        'holderName': holderName,
-        'bankName': bankName,
-        'accountNumber': accountNumber,
-      },
+      body: body,
     );
     final account = response['payoutAccount'];
     if (account is Map) {

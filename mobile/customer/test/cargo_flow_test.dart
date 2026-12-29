@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:main/models/shipment.dart';
+import 'package:main/pages/cargo_details_page.dart';
 import 'package:main/pages/vehicle_small_page.dart';
 import 'package:main/screens/home_screen.dart';
 import 'package:main/services/auth_service.dart';
@@ -15,7 +16,9 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({
       'wasla_auth_token': 'customer-test-token',
-      'wasla_user_data': jsonEncode({'role': 'customer'}),
+      'wasla_user_data': jsonEncode({
+        'roles': ['customer'],
+      }),
     });
   });
 
@@ -103,6 +106,42 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('cargo details requires a shipment payment method',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final draft = CargoOrderDraft()
+      ..catalog = const ShipmentCatalog(
+        categories: [
+          ShipmentCargoCategory(id: '1', nameEn: 'Furniture'),
+        ],
+        vehicleTypes: [
+          ShipmentVehicleType(id: '2', nameEn: 'Quarter Truck'),
+        ],
+        minScheduleLeadMinutes: 30,
+      )
+      ..category = 'Furniture'
+      ..categoryId = '1'
+      ..cargoDescription = 'Sofa'
+      ..itemCount = 1
+      ..paymentMethod = null;
+
+    await tester.pumpWidget(
+      MaterialApp(home: CargoDetailsPage(draft: draft)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Continue to photos'));
+    await tester.pump();
+
+    expect(
+      find.text('Select a payment method before continuing.'),
+      findsOneWidget,
+    );
+    expect(draft.shipment, isNull);
+  });
 
   testWidgets(
     'quote acceptance is separate from wallet driver-request payment',

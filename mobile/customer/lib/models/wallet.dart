@@ -50,11 +50,21 @@ class Wallet {
 
   bool get isNegative => (double.tryParse(balance) ?? 0) < 0;
 
+  double? get availableAmount => double.tryParse(available);
+
+  bool get isAvailableNegative =>
+      availableAmount != null && availableAmount! < 0;
+
+  bool canAfford(double amount) {
+    final spendable = availableAmount;
+    return spendable != null && spendable >= amount;
+  }
+
   factory Wallet.fromJson(Map<String, dynamic> json) {
     final pendingWithdrawalJson = json['pendingWithdrawal'];
     return Wallet(
       balance: _money(json['balance']),
-      available: _money(json['available'] ?? json['balance']),
+      available: _money(json['available']),
       pendingTopups: json['pendingTopups'] is Map
           ? WalletPendingTopups.fromJson(
               Map<String, dynamic>.from(json['pendingTopups'] as Map),
@@ -111,27 +121,39 @@ class WalletTransaction {
 
 class WalletPayoutAccount {
   const WalletPayoutAccount({
+    this.id,
     required this.method,
     required this.holderName,
     required this.bankName,
     required this.accountLast4,
     this.status,
+    this.rejectionCode,
+    this.rejectionReason,
+    this.createdAt,
   });
 
+  final String? id;
   final String method;
   final String holderName;
   final String bankName;
   final String accountLast4;
   final String? status;
+  final String? rejectionCode;
+  final String? rejectionReason;
+  final DateTime? createdAt;
 
   factory WalletPayoutAccount.fromJson(Map<String, dynamic> json) =>
       WalletPayoutAccount(
+        id: json['id']?.toString(),
         method: json['method']?.toString() ?? '',
         holderName: json['holderName']?.toString() ?? '',
         bankName: json['bankName']?.toString() ?? '',
         accountLast4:
             json['accountLast4']?.toString() ?? json['accountNumber']?.toString() ?? '',
         status: json['status']?.toString(),
+        rejectionCode: json['rejectionCode']?.toString(),
+        rejectionReason: json['rejectionReason']?.toString(),
+        createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
       );
 }
 

@@ -27,7 +27,7 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
   String? _errorMessage;
   String? _errorCode;
   bool _isLoading = false;
-  String? _walletBalance;
+  String? _walletAvailable;
 
   Shipment? get _shipment => widget.draft.shipment;
 
@@ -43,11 +43,11 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
       final wallet = await _walletService.getWallet();
       if (mounted) {
         setState(() {
-          _walletBalance = wallet.balance;
+          _walletAvailable = wallet.available;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _walletBalance = null);
+      if (mounted) setState(() => _walletAvailable = null);
     }
   }
 
@@ -227,8 +227,8 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
     final quotes = shipment?.quotes ?? const <ShipmentQuote>[];
     final paymentMethod = widget.draft.paymentMethod ?? 'cash';
     final isWallet = paymentMethod == 'wallet';
-    final balance = double.tryParse(_walletBalance ?? '');
-    final isNegative = balance != null && balance < 0;
+    final available = double.tryParse(_walletAvailable ?? '');
+    final isNegative = available != null && available < 0;
 
     return Scaffold(
       backgroundColor: AppColors.white,
@@ -286,11 +286,11 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _walletBalance == null
-                                  ? 'Wallet balance unavailable; it will be checked when you request a driver.'
+                              _walletAvailable == null
+                                  ? 'Available balance unavailable; it will be checked when you request a driver.'
                                   : isNegative
-                                  ? 'Wallet balance: $_walletBalance EGP (negative) — Top up before requesting a driver.'
-                                  : 'Wallet balance: $_walletBalance EGP',
+                                  ? 'Available balance: $_walletAvailable EGP (negative) — Top up before requesting a driver.'
+                                  : 'Available balance: $_walletAvailable EGP',
                               style: AppTypography.bodySm.copyWith(
                                 color: isNegative
                                     ? AppColors.accent
@@ -418,11 +418,11 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
     // Show an affordability warning without blocking quote acceptance.
     final paymentMethod = widget.draft.paymentMethod ?? 'cash';
     final isWallet = paymentMethod == 'wallet';
-    final balance = double.tryParse(_walletBalance ?? '');
+    final available = double.tryParse(_walletAvailable ?? '');
     final fare = double.tryParse(quote.customerAmount) ?? 0;
     final isWalletInsufficient =
-        isWallet && balance != null && balance < fare && balance >= 0;
-    final isWalletNegative = isWallet && balance != null && balance < 0;
+        isWallet && available != null && available < fare && available >= 0;
+    final isWalletNegative = isWallet && available != null && available < 0;
     final details = <String>[
       if (quote.helpersCount > 0)
         '${quote.helpersCount} helper(s) · ${quote.helpersAmount}',
@@ -462,11 +462,11 @@ class _VehiclesSmallPageState extends State<VehiclesSmallPage> {
               children: [
                 if (isWalletInsufficient)
                   _walletWarning(
-                    'Wallet balance ($_walletBalance EGP) is lower than this price. Top up before requesting a driver.',
+                    'Available balance ($_walletAvailable EGP) is lower than this price. Top up before requesting a driver.',
                   ),
                 if (isWalletNegative)
                   _walletWarning(
-                    'Wallet balance is negative ($_walletBalance EGP). Top up before requesting a driver.',
+                    'Available balance is negative ($_walletAvailable EGP). Top up before requesting a driver.',
                   ),
               ],
             )

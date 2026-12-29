@@ -132,10 +132,15 @@ class HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> refreshWalletAndDefaultPayment() => _loadWallet();
+
   void setTab(int index) {
     final safeIndex = index.clamp(0, _tabNames.length - 1);
     if (mounted && _selectedTab != safeIndex) {
       setState(() => _selectedTab = safeIndex);
+    }
+    if (safeIndex == 0) {
+      refreshWalletAndDefaultPayment();
     }
   }
 
@@ -253,10 +258,10 @@ class HomeScreenState extends State<HomeScreen> {
       ..dropoffLongitude = _destinationPoint?.longitude
       ..useAiEstimate = useAiEstimate
       ..catalog = _catalog
-      ..paymentMethod = _wallet?.defaultPaymentMethod ?? 'cash';
+      ..paymentMethod = _wallet?.defaultPaymentMethod;
     if (draft.paymentMethod == 'wallet') {
-      final balance = double.tryParse(_wallet?.balance ?? '0') ?? 0;
-      if (balance < 0) {
+      final available = _wallet?.availableAmount;
+      if (available != null && available < 0) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(

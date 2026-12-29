@@ -249,7 +249,7 @@ class _WalletBalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Default payment method: ${wallet.defaultPaymentMethod ?? 'cash'}',
+            'Default payment method: ${wallet.defaultPaymentMethod ?? 'No default'}',
             style: AppTypography.bodyXs.copyWith(
               color: AppColors.white.withValues(alpha: 0.78),
             ),

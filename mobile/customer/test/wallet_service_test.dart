@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:main/models/wallet.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/wallet_service.dart';
 
@@ -61,6 +62,39 @@ void main() {
       expect(wallet.defaultPaymentMethod, 'wallet');
     },
   );
+
+  test('wallet affordability uses available and safely handles missing values',
+      () async {
+    final wallet = Wallet.fromJson({
+      'balance': '100.00',
+      'available': '50.00',
+      'pendingTopups': {'count': 0, 'amount': '0.00'},
+    });
+
+    expect(wallet.availableAmount, 50);
+    expect(wallet.canAfford(50), isTrue);
+    expect(wallet.canAfford(50.01), isFalse);
+
+    final missing = Wallet.fromJson({
+      'balance': '100.00',
+      'available': null,
+      'pendingTopups': {'count': 0, 'amount': '0.00'},
+    });
+    expect(missing.availableAmount, 0);
+    expect(missing.canAfford(1), isFalse);
+  });
+
+  test('null default payment method is parsed as no default', () {
+    final wallet = Wallet.fromJson({
+      'balance': '100.00',
+      'available': '100.00',
+      'pendingTopups': {'count': 0, 'amount': '0.00'},
+      'pendingWithdrawal': null,
+      'defaultPaymentMethod': null,
+    });
+
+    expect(wallet.defaultPaymentMethod, isNull);
+  });
 
   test(
     'fetches payout account and saves a replacement payout account',
