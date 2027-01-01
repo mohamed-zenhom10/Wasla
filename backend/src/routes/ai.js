@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import config from '../config.js';
+import { query } from '../db.js';
 import { AppError } from '../errors.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { rateLimit } from '../middleware/rateLimit.js';
@@ -33,6 +34,11 @@ router.post('/cargo/analyze', analyzeLimit, imageBody, async (req, res) => {
     throw new AppError(503, 'AI_NOT_CONFIGURED', 'Cargo image analysis is not configured.');
   }
 
+  const { rows: categories } = await query(
+    'SELECT code, name_ar FROM cargo_categories WHERE is_active ORDER BY sort_order, id',
+  );
+  const categoryCodes = categories.map((category) => category.code);
+
   const prompt = `حلل صورة الشحنة واكتشف العناصر الظاهرة التي يمكن نقلها.
 - أرجع كل عنصر مختلف مرة واحدة، واستخدم quantity للعناصر المتشابهة.
 - لا تخترع عناصر أو أبعاداً؛ استخدم null للقيم التي لا يمكن تقديرها.
@@ -52,6 +58,8 @@ router.post('/cargo/analyze', analyzeLimit, imageBody, async (req, res) => {
 - استخدم الحد الأعلى من الوزن والمساحة عند اختيار المركبة، واترك هامشاً واقعياً لفراغات التحميل. لا تختر مركبة أصغر إذا لم تتسع أبعاد الصندوق للحمولة المكدسة.
 - suitable_vehicle_type لكل عنصر يكون اسماً عربياً من القائمة: ${VEHICLE_LABELS.join('، ')}.
 - confidence رقم من 0 إلى 1، والتقديرات البصرية غير مؤكدة.
+- اختر في recommended_cargo_category_code نوعاً واحداً للشحنة كلها من القائمة التالية، حسب طبيعة العناصر. إذا كانت الشحنة مختلطة اختر النوع الذي يشغل أكبر مساحة، واستخدم other فقط إذا كان موجوداً في القائمة ولم يناسبها أي نوع آخر:
+${categories.map((category) => `  ${category.code} (${category.name_ar})`).join('\n')}
 - أرجع JSON فقط وفق المخطط المحدد.`;
 
   const controller = new AbortController();
@@ -87,6 +95,10 @@ router.post('/cargo/analyze', analyzeLimit, imageBody, async (req, res) => {
               recommended_vehicle_type_code: {
                 type: 'STRING',
                 enum: VEHICLE_TYPE_CODES,
+              },
+              recommended_cargo_category_code: {
+                type: 'STRING',
+                enum: categoryCodes,
               },
               products: {
                 type: 'ARRAY',
@@ -173,7 +185,7 @@ router.post('/cargo/analyze', analyzeLimit, imageBody, async (req, res) => {
                 },
               },
             },
-            required: ['recommended_vehicle_type_code', 'products'],
+            required: ['recommended_vehicle_type_code', 'recommended_cargo_category_code', 'products'],
           },
         },
       }),
@@ -220,6 +232,9 @@ router.post('/cargo/analyze', analyzeLimit, imageBody, async (req, res) => {
   res.json({
     products: result.products,
     recommended_vehicle_type_code: result.recommended_vehicle_type_code,
+    recommended_cargo_category_code: categoryCodes.includes(result.recommended_cargo_category_code)
+      ? result.recommended_cargo_category_code
+      : null,
   });
 });
 

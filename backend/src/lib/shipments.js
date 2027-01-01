@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { query } from '../db.js';
 import { AppError } from '../errors.js';
+import { trafficDelay } from './traffic.js';
 import { imageUrl } from './storage.js';
 import { estimateRoute, POINT_SQL } from './route.js';
 import { shipmentTrip } from './trips.js';
@@ -240,16 +241,44 @@ export async function fittingTypes(client, weight, volume) {
   return rows;
 }
 
-export function quoteParts(type, shipment) {
+// A full vehicle costs this much more than an empty one, and a half full one costs half of it.
+const FULL_LOAD_SURCHARGE = 0.2;
+// Used when the customer gave no weight and no size.
+const UNKNOWN_LOAD = 0.5;
+// Traffic adds up to this much, reached when it doubles the trip time.
+const MAX_TRAFFIC_SURCHARGE = 0.15;
+
+// How full the vehicle is, from 0 to 1. The tighter of weight and volume decides.
+export function loadRatio(type, weight, volume) {
+  const ratios = [[weight, type.max_payload_kg], [volume, type.cargo_volume_m3]]
+    .filter(([used]) => Number(used) > 0)
+    .map(([used, limit]) => Number(used) / Number(limit));
+  return ratios.length === 0 ? null : Math.min(1, Math.max(...ratios));
+}
+
+// load is everything the vehicle carries: { weight, volume }. A group shares one vehicle.
+// delay comes from trafficDelay(), null when it is not known.
+export function quoteParts(type, shipment, load, delay = null) {
   const distance = Math.round((cents(type.per_km_rate) * shipment.route_distance_m) / 1000);
+  const standard = cents(type.base_fare) + distance;
+  const known = loadRatio(type, load.weight, load.volume);
+  const ratio = known ?? UNKNOWN_LOAD;
+  const loadAmount = Math.round(standard * FULL_LOAD_SURCHARGE * ratio);
+  const trafficAmount = Math.round(standard * MAX_TRAFFIC_SURCHARGE * Math.min(1, delay ?? 0));
   return {
-    transport: cents(type.base_fare) + distance,
+    standard,
+    transport: standard + loadAmount + trafficAmount,
     helpers: shipment.helpers_count * cents(type.helper_fee),
     details: {
       method: 'rules',
       distanceKm: Number((shipment.route_distance_m / 1000).toFixed(1)),
       baseFare: type.base_fare,
       perKmRate: type.per_km_rate,
+      loadPct: Math.round(ratio * 100),
+      loadKnown: known !== null,
+      loadAmount: money(loadAmount),
+      trafficDelayPct: delay === null ? null : Math.round(delay * 100),
+      trafficAmount: money(trafficAmount),
       helpersCount: shipment.helpers_count,
       helperFee: type.helper_fee,
     },
@@ -261,7 +290,7 @@ export async function insertQuote(client, quote) {
     `INSERT INTO price_quotes (shipment_id, vehicle_type_id, pricing_details, pricing_source,
        standard_amount, transport_amount, helpers_count, helper_fee, helpers_amount, group_discount_amount, amount,
        coupon_id, coupon_discount_amount, customer_amount, shipment_version, expires_at)
-     SELECT $1, $2, $3::jsonb, 'rules', $4, $4, $5, $6, $7, $8, x.amount,
+     SELECT $1, $2, $3::jsonb, 'rules', $13, $4, $5, $6, $7, $8, x.amount,
             x.coupon_id, x.discount, x.amount - x.discount, $10, now() + make_interval(mins => $11)
      FROM (
        SELECT a.amount, c.id AS coupon_id, COALESCE(coupon_discount(c.id, a.amount), 0) AS discount
@@ -272,7 +301,7 @@ export async function insertQuote(client, quote) {
     [quote.shipmentId, quote.type.id, JSON.stringify(quote.details), money(quote.transport),
       quote.helpersCount, quote.type.helper_fee, money(quote.helpers), money(quote.groupDiscount || 0),
       money(quote.transport + quote.helpers - (quote.groupDiscount || 0)), quote.version, QUOTE_MINUTES,
-      quote.couponId || null],
+      quote.couponId || null, money(quote.standard)],
   );
   return row.coupon_id !== null;
 }
@@ -310,7 +339,9 @@ export async function priceShipment(client, shipment, coupon = null) {
     'SELECT approx_volume_m3 FROM cargo_size_options WHERE id = $1',
     [shipment.size_option_id],
   );
-  const types = await fittingTypes(client, shipment.weight_kg, size ? size.approx_volume_m3 : null);
+  const load = { weight: shipment.weight_kg, volume: size ? size.approx_volume_m3 : null };
+  const types = await fittingTypes(client, load.weight, load.volume);
+  const delay = await trafficDelay(shipment, shipment.pickup_type === 'now' ? null : shipment.pickup_window_start);
 
   await client.query(
     "UPDATE price_quotes SET status = 'expired' WHERE shipment_id = $1 AND status = 'offered'",
@@ -319,7 +350,7 @@ export async function priceShipment(client, shipment, coupon = null) {
 
   let couponUsed = false;
   for (const type of types) {
-    const parts = quoteParts(type, shipment);
+    const parts = quoteParts(type, shipment, load, delay);
     const used = await insertQuote(client, {
       ...parts,
       shipmentId: shipment.id,

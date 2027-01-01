@@ -26,6 +26,7 @@ Then copy `.env.example` to `.env` and fill it:
 - `SMTP_*` and `MAIL_FROM`: the email account that sends the codes. If `SMTP_HOST` is empty, codes are printed in the terminal instead.
 - `BREVO_API_KEY`: sends the codes with Brevo instead of SMTP (Render's free plan blocks SMTP). `MAIL_FROM` must be a sender verified on Brevo.
 - `GEMINI_API_KEY`: the Google Gemini key for `POST /api/ai/cargo/analyze` (cargo photos). Without it that endpoint returns `AI_NOT_CONFIGURED`. `GEMINI_MODEL` is optional.
+- `TOMTOM_API_KEY`: the TomTom key, used to add traffic to the prices. Without it prices are made without traffic.
 - `DISPATCH_TEST_MODE`: keep it `false`. `true` sends requests to any online driver without checking distance or vehicle, only for a short test.
 - `DB_SSL=true` for a hosted database like Neon, and `TRUST_PROXY=true` when the API runs behind a host like Render.
 - `CLIENT_IP_HEADER=cf-connecting-ip` on Render, so the login and signup limits see the real address of each device.

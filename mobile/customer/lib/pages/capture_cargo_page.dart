@@ -12,6 +12,7 @@ import 'package:main/pages/vehicle_small_page.dart';
 import 'package:main/services/auth_service.dart';
 import 'package:main/services/cargo_order_service.dart';
 import 'package:main/services/cargo_image_analysis_service.dart';
+import 'package:main/services/language_service.dart';
 import 'package:main/services/shipment_service.dart';
 import 'package:main/theme/app_theme.dart';
 
@@ -76,8 +77,27 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
   int get _photoCount =>
       (widget.draft.shipment?.photos.length ?? 0) + widget.draft.photos.length;
 
-  bool get _isAiPreflight =>
-      widget.draft.useAiEstimate && widget.draft.categoryId == null;
+  // Fixed when the page opens: the AI fills the category while it is open.
+  late final bool _isAiPreflight;
+
+  @override
+  void initState() {
+    super.initState();
+    _isAiPreflight =
+        widget.draft.useAiEstimate && widget.draft.categoryId == null;
+  }
+
+  /// The catalog turns the category the AI picked into one we can select.
+  Future<void> _ensureCatalog() async {
+    if (widget.draft.catalog != null) return;
+    try {
+      widget.draft.catalog = await _service.getCatalog().timeout(
+        const Duration(seconds: 10),
+      );
+    } catch (_) {
+      // The estimate still works; the customer picks the category.
+    }
+  }
 
   Future<void> _analyzeCargoPhoto() async {
     if (_isAnalyzing ||
@@ -93,10 +113,14 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
     try {
       final photo = widget.draft.photos.first;
       final service = CargoImageAnalysisService();
+      final catalogReady = _ensureCatalog();
+      await LanguageService.load();
       final analysis = await service.analyze(
         imageBytes: photo.bytes,
         contentType: photo.contentType,
+        categories: widget.draft.catalog?.activeCategories ?? const [],
       );
+      await catalogReady;
       if (!mounted) return;
       widget.draft.applyAiAnalysis(analysis);
       setState(() {});
@@ -170,7 +194,9 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
         if (replaceIndex == null) {
           widget.draft.photos.add(photo);
         } else {
-          if (replaceIndex == 0) widget.draft.clearAiEstimate();
+          if (replaceIndex == 0) {
+            widget.draft.clearAiEstimate(clearCategory: _isAiPreflight);
+          }
           widget.draft.photos[replaceIndex] = photo;
         }
         _errorMessage = null;
@@ -677,6 +703,11 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
       children: [
         Text('AI visual estimate', style: AppTypography.labelMd),
         const SizedBox(height: 4),
+        if (widget.draft.category.isNotEmpty)
+          Text(
+            'Category: ${widget.draft.category}',
+            style: AppTypography.labelSm,
+          ),
         for (final product in widget.draft.aiProducts)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -726,7 +757,11 @@ class _CaptureCargoPageState extends State<CaptureCargoPage> {
                 onPressed: _isSubmitting || _isAnalyzing
                     ? null
                     : () => setState(() {
-                        if (index == 0) widget.draft.clearAiEstimate();
+                        if (index == 0) {
+                          widget.draft.clearAiEstimate(
+                            clearCategory: _isAiPreflight,
+                          );
+                        }
                         widget.draft.photos.removeAt(index);
                       }),
                 icon: const Icon(Icons.delete_outline),

@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { AppError } from '../errors.js';
+import { trafficDelay } from './traffic.js';
 import { imageUrl } from './storage.js';
 import { estimateRoute, POINT_SQL } from './route.js';
 import { shipmentTrip, loadTracking, BEFORE_LOADING } from './trips.js';
@@ -308,13 +309,14 @@ export async function priceGroup(client, locked, timing, coupon) {
     [ids],
   );
   const types = await fittingTypes(client, load.weight, load.volume);
+  const delays = await Promise.all(stops.map((stop) => trafficDelay(stop, timing.start)));
   await expireQuotes(client, locked.group.id);
 
   const minimum = coupon ? cents(coupon.min_order_amount) : null;
   let couponUsed = false;
   for (const type of types) {
-    const prices = stops.map((stop) => {
-      const parts = quoteParts(type, stop);
+    const prices = stops.map((stop, i) => {
+      const parts = quoteParts(type, stop, load, delays[i]);
       const base = parts.transport + parts.helpers;
       const groupDiscount = Math.round(base * Number(load.pct));
       return {

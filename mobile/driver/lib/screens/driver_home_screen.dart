@@ -8,7 +8,6 @@ import 'package:driver/data/driver_location.dart';
 import 'package:driver/screens/arriving_screen.dart';
 import 'package:driver/screens/cargo_loaded_screen.dart';
 import 'package:driver/screens/driver_profile_screen.dart';
-import 'package:driver/screens/driver_route_planner_screen.dart';
 import 'package:driver/screens/proof_of_delivery_screen.dart';
 import 'package:driver/screens/requests_list_screen.dart';
 import 'package:driver/theme/app_theme.dart';
@@ -236,26 +235,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     _DriverStats(status: _status, isLoading: _loading),
                     const SizedBox(height: 16),
                     DriverMapPreview(isOnline: _isOnline),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const DriverRoutePlannerScreen(),
-                        ),
-                      ),
-                      icon: const Icon(Icons.route_outlined),
-                      label: const Text('خطط مشوارك'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.ink,
-                        side: BorderSide(
-                          color: AppColors.ink.withValues(alpha: 0.18),
-                        ),
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
                     if (_isOnline) ...[
                       const SizedBox(height: 16),
                       _RequestCard(

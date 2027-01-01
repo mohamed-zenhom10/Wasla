@@ -303,4 +303,129 @@ void main() {
     expect(draft.aiProducts, isEmpty);
     expect(draft.aiRecommendedVehicleTypeCode, isNull);
   });
+
+  const catalog = ShipmentCatalog(
+    categories: [
+      ShipmentCargoCategory(id: '1', code: 'furniture', nameEn: 'Furniture'),
+      ShipmentCargoCategory(id: '2', code: 'appliances', nameEn: 'Appliances'),
+    ],
+    vehicleTypes: [],
+    minScheduleLeadMinutes: 30,
+  );
+  final product = {
+    'item_name': 'ثلاجة',
+    'quantity': 1,
+    'suitable_vehicle_type': 'ربع نقل',
+    'is_disassemblable': false,
+    'dimensions_cm': {'length': 70, 'width': 70, 'height': 170},
+    'disassembled_dimensions_cm': {
+      'length': null,
+      'width': null,
+      'height': null,
+    },
+    'packed_dimensions_cm': {'length': 70, 'width': 70, 'height': 170},
+    'packed_space_m3': {'min': 0.8, 'max': 0.9},
+    'dimension_source': 'visual_estimate',
+    'visible_product_reference': '',
+    'packing_note': '',
+    'estimated_weight_kg': {'min': 60, 'max': 80},
+    'material': 'معدن',
+    'confidence': 0.9,
+  };
+
+  test('with a Gemini key, one request returns estimates and category', () async {
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      expect(request.url.host, 'generativelanguage.googleapis.com');
+      expect(request.url.query, isEmpty);
+      expect(request.headers['x-goog-api-key'], 'test-key');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final schema = body['generationConfig']['responseSchema'];
+      expect(
+        schema['properties']['recommended_cargo_category_code']['enum'],
+        ['furniture', 'appliances'],
+      );
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {
+                      'text': jsonEncode({
+                        'recommended_vehicle_type_code': 'small_pickup',
+                        'recommended_cargo_category_code': 'appliances',
+                        'products': [product],
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+        200,
+      );
+    });
+
+    final analysis =
+        await CargoImageAnalysisService(
+          client: client,
+          geminiApiKey: 'test-key',
+        ).analyze(
+          imageBytes: [1, 2, 3],
+          contentType: 'image/jpeg',
+          categories: catalog.activeCategories,
+        );
+
+    expect(requests, 1);
+    expect(analysis.recommendedCargoCategoryCode, 'appliances');
+    expect(analysis.products.single.name, 'ثلاجة');
+  });
+
+  test('reports a rejected Gemini key', () async {
+    await expectLater(
+      CargoImageAnalysisService(
+        client: MockClient((_) async => http.Response('{}', 403)),
+        geminiApiKey: 'bad-key',
+      ).analyze(imageBytes: [1], contentType: 'image/jpeg'),
+      throwsA(
+        isA<CargoAnalysisException>().having(
+          (error) => error.code,
+          'code',
+          'AI_PROVIDER_ERROR',
+        ),
+      ),
+    );
+  });
+
+  test('AI category fills an empty choice but never replaces one', () {
+    CargoAiAnalysis analysis(String? code) => CargoAiAnalysis(
+      products: [CargoAiProduct.fromJson(product)],
+      recommendedVehicleTypeCode: 'small_pickup',
+      recommendedCargoCategoryCode: code,
+    );
+
+    final draft = CargoOrderDraft()..catalog = catalog;
+    draft.applyAiAnalysis(analysis('appliances'));
+    expect(draft.categoryId, '2');
+    expect(draft.category, 'Appliances');
+    draft.clearAiEstimate(clearCategory: true);
+    expect(draft.categoryId, isNull);
+
+    draft.applyAiAnalysis(analysis('not_in_catalog'));
+    expect(draft.categoryId, isNull);
+    draft.applyAiAnalysis(analysis(null));
+    expect(draft.categoryId, isNull);
+
+    draft
+      ..categoryId = '1'
+      ..category = 'Furniture';
+    draft.applyAiAnalysis(analysis('appliances'));
+    expect(draft.categoryId, '1');
+    draft.clearAiEstimate();
+    expect(draft.categoryId, '1');
+  });
 }

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:main/models/shipment.dart';
+import 'package:main/services/language_service.dart';
 
 class CargoPhotoDraft {
   const CargoPhotoDraft({
@@ -18,10 +19,12 @@ class CargoAiAnalysis {
   const CargoAiAnalysis({
     required this.products,
     required this.recommendedVehicleTypeCode,
+    this.recommendedCargoCategoryCode,
   });
 
   final List<CargoAiProduct> products;
   final String recommendedVehicleTypeCode;
+  final String? recommendedCargoCategoryCode;
 
   double? get totalPackedSpaceMinM3 {
     if (products.any((product) => product.packedSpaceMinM3 == null)) {
@@ -420,6 +423,21 @@ class CargoOrderDraft {
   void applyAiAnalysis(CargoAiAnalysis analysis) {
     applyAiProducts(analysis.products);
     aiRecommendedVehicleTypeCode = analysis.recommendedVehicleTypeCode;
+    _applyAiCategory(analysis.recommendedCargoCategoryCode);
+  }
+
+  /// Fills the cargo category from the AI, never over the customer's choice.
+  void _applyAiCategory(String? code) {
+    if (code == null || categoryId != null) return;
+    for (final item
+        in catalog?.activeCategories ?? const <ShipmentCargoCategory>[]) {
+      if (item.code != code) continue;
+      category = LanguageService.displayName(item.nameAr, item.nameEn);
+      categoryId = item.id;
+      sizeOptionId = null;
+      fieldErrors.remove('cargoCategoryId');
+      return;
+    }
   }
 
   void applyAiProducts(List<CargoAiProduct> products) {
@@ -468,8 +486,13 @@ class CargoOrderDraft {
     );
   }
 
-  void clearAiEstimate() {
+  void clearAiEstimate({bool clearCategory = false}) {
     if (aiProducts.isEmpty) return;
+    if (clearCategory) {
+      category = '';
+      categoryId = null;
+      sizeOptionId = null;
+    }
     cargoDescription =
         cargoDescriptionBeforeAi ??
         cargoDescription.split('\nAI detected cargo:').first.trim();

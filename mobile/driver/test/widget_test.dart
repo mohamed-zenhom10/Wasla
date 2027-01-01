@@ -165,6 +165,8 @@ void main() {
     expect(find.text('mona@example.com'), findsOneWidget);
     expect(find.text('9999'), findsOneWidget);
     expect(find.text('Active vehicle'), findsOneWidget);
+    expect(find.text('Quarter Truck · ربع نقل'), findsOneWidget);
+    expect(find.text('1500 kg'), findsOneWidget);
 
     await tester.drag(find.byType(ListView), const Offset(0, -700));
     await tester.pumpAndSettle();
@@ -173,6 +175,16 @@ void main() {
 
     expect(api.logoutCalled, isTrue);
     expect(find.byType(DriverWelcomeScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home has no trip planner button', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: DriverHomeScreen(api: _FakeDriverApi())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('خطط مشوارك'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -211,6 +223,18 @@ class _FakeDriverApi extends DriverApi {
   final String vehiclePlate;
   final bool testMode;
   bool logoutCalled = false;
+
+  @override
+  Future<Map<String, dynamic>> getCatalog() async => {
+    'vehicleTypes': [
+      {
+        'id': '2',
+        'nameEn': 'Quarter Truck',
+        'nameAr': 'ربع نقل',
+        'maxPayloadKg': 1500,
+      },
+    ],
+  };
 
   @override
   Future<bool> hasSavedSession() async => hasSession;

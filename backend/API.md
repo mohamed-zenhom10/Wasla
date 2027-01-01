@@ -821,7 +821,7 @@ Errors: `TOO_MANY_PHOTOS`, `INVALID_IMAGE`, `UNSUPPORTED_IMAGE`, `TOO_LARGE`, `S
 { "couponCode": "WASLA50" }
 ```
 
-The body is optional. Makes one price for every vehicle type that can carry the cargo. The smallest one has `recommended: true`. A price is valid for 15 minutes, and asking again replaces the old prices. Returns `201`.
+The body is optional. Makes one price for every vehicle type that can carry the cargo. The smallest one has `recommended: true`. The transport price is `(baseFare + distanceKm x perKmRate) x (1 + 0.20 x load + 0.15 x traffic)`, where `load` is how full the vehicle is (0 to 1, from the weight or the size, the higher one). With no weight and no size it is 0.5. `pricingDetails` has `loadPct`, `loadAmount` and `loadKnown`. In a group order the load is the whole order. `traffic` is the extra trip time (0 on a clear road, 1 when the time doubles or more), read from TomTom for the pickup time. If it is not available the price is made without it: `trafficDelayPct` is null and `trafficAmount` is `0.00`. A price is valid for 15 minutes, and asking again replaces the old prices. Returns `201`.
 
 For a `now` pickup the pickup time starts again from now.
 
@@ -870,11 +870,12 @@ Errors: `CANCEL_FEE` (with `fee`), `CARGO_LOADED`, `WRONG_STATUS`
 
 Send the photo itself as the body with `Content-Type: image/jpeg`, `image/png` or `image/webp` (5 MB at most). At most 10 photos a minute for each customer.
 
-Returns the items the AI sees in the photo and one vehicle type for the whole shipment. Sizes are in cm and weights in kg. They are estimates to help the customer, the price does not use them. `packed_space_m3` is for one item, multiply it by `quantity`.
+Returns the items the AI sees in the photo, one vehicle type and one cargo category (a `code` from `GET /catalog`, or null) for the whole shipment. Sizes are in cm and weights in kg. They are estimates to help the customer. The price uses only the weight and size saved in the shipment. `packed_space_m3` is for one item, multiply it by `quantity`.
 
 ```json
 {
   "recommended_vehicle_type_code": "quarter_truck",
+  "recommended_cargo_category_code": "furniture",
   "products": [
     {
       "item_name": "كنبة",

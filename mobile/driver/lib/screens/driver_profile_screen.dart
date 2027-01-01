@@ -18,6 +18,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   late final DriverApi _api = widget.api ?? DriverApi();
   Map<String, dynamic> _user = const {};
   Map<String, dynamic> _status = const {};
+  List<Map<String, dynamic>> _vehicleTypes = const [];
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -36,9 +37,17 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
 
   Future<void> _load() async {
     try {
-      final values = await Future.wait([_api.getMe(), _api.getDriverStatus()]);
+      final values = await Future.wait([
+        _api.getMe(),
+        _api.getDriverStatus(),
+        _loadCatalog(),
+      ]);
       if (!mounted) return;
       setState(() {
+        _vehicleTypes = (values[2]['vehicleTypes'] as List? ?? const [])
+            .whereType<Map>()
+            .map((type) => type.cast<String, dynamic>())
+            .toList();
         _user =
             (values[0]['user'] as Map?)?.cast<String, dynamic>() ?? const {};
         _status = values[1];
@@ -51,6 +60,15 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
         _loading = false;
         _error = _message(error);
       });
+    }
+  }
+
+  // The profile still opens when only the catalog fails.
+  Future<Map<String, dynamic>> _loadCatalog() async {
+    try {
+      return await _api.getCatalog();
+    } catch (_) {
+      return const {};
     }
   }
 
@@ -87,6 +105,29 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
         .map((part) => part.toString())
         .toList();
     return parts.isEmpty ? '—' : parts.join(' ');
+  }
+
+  Map<String, dynamic>? _vehicleType(Map<String, dynamic> vehicle) {
+    final id = vehicle['vehicleTypeId']?.toString();
+    for (final type in _vehicleTypes) {
+      if (type['id']?.toString() == id) return type;
+    }
+    return null;
+  }
+
+  String _vehicleTypeName(Map<String, dynamic> vehicle) {
+    final type = _vehicleType(vehicle);
+    final names = [type?['nameEn'], type?['nameAr']]
+        .where((name) => name?.toString().trim().isNotEmpty == true)
+        .join(' · ');
+    if (names.isNotEmpty) return names;
+    final id = vehicle['vehicleTypeId'];
+    return id == null ? '—' : 'Type $id';
+  }
+
+  String _maxLoad(Map<String, dynamic> vehicle) {
+    final kg = _vehicleType(vehicle)?['maxPayloadKg'];
+    return kg == null ? '—' : '$kg kg';
   }
 
   @override
@@ -156,15 +197,16 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                                 ? [('Vehicle', 'No active vehicle')]
                                 : [
                                     (
+                                      'Vehicle type',
+                                      _vehicleTypeName(vehicle),
+                                    ),
+                                    (
                                       'Plate number',
                                       _value(vehicle['plateNumber']),
                                     ),
                                     ('Make and model', _vehicleName(vehicle)),
                                     ('Color', _value(vehicle['color'])),
-                                    (
-                                      'Vehicle type ID',
-                                      _value(vehicle['vehicleTypeId']),
-                                    ),
+                                    ('Max load', _maxLoad(vehicle)),
                                   ],
                             leading: const Icon(Icons.local_shipping_outlined),
                           ),
